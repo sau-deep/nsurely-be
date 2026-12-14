@@ -1,0 +1,114 @@
+databaseChangeLog:
+  # Nsure 07 (UI test report 2026-12-07: NS-20, NS-32). Staff 'Record payment' posted a full premium in one click with a
+  # default method (Orange Money on a debit-order policy) and no reference, and two clicks wrote two receipts; the
+  # customer portal paid in one click with no limit on paying ahead.
+  #
+  # A premium is now collected by a confirmed command: the caller's Idempotency-Key is stored on the attempt with the
+  # fingerprint of what was confirmed (amount, method, reference, period), unique per policy, so the same key replays
+  # the first outcome and a changed request with it is refused. A staff-recorded premium carries the external
+  # reference it was received under, unique per method. Paying a period that starts beyond the advance limit (per
+  # channel, overridable per product) needs an exception that a second person approved. The reconciliation sweep keeps
+  # bounded retries per attempt and raises an exception for Finance instead of retrying forever.
+  - changeSet:
+      id: 265-payment-confirmation-columns
+      author: nsure
+      changes:
+        - addColumn:
+            tableName: payment_transaction
+            columns:
+              - column: {name: channel, type: varchar(20)}
+              - column: {name: client_key, type: varchar(64)}
+              - column: {name: request_fingerprint, type: varchar(64)}
+              - column: {name: external_reference, type: varchar(60)}
+              - column: {name: reference_scope, type: varchar(40)}
+              - column: {name: advance_exception_id, type: bigint}
+              - column: {name: off_mandate_reason, type: varchar(500)}
+              - column: {name: sweep_attempts, type: int, defaultValueNumeric: 0, constraints: {nullable: false}}
+              - column: {name: next_sweep_at, type: timestamp(6)}
+              - column: {name: last_sweep_error, type: varchar(500)}
+              - column: {name: reconciliation_state, type: varchar(20)}
+        - addUniqueConstraint:
+            tableName: payment_transaction
+            columnNames: policy_ref, client_key
+            constraintName: uk_payment_tx_client_key
+        - addUniqueConstraint:
+            tableName: payment_transaction
+            columnNames: reference_scope, external_reference
+            constraintName: uk_payment_tx_external_ref
+        - createIndex:
+            tableName: payment_transaction
+            indexName: ix_payment_tx_sweep
+            columns:
+              - column: {name: status}
+              - column: {name: next_sweep_at}
+  - changeSet:
+      id: 265-payment-advance-exception
+      author: nsure
+      changes:
+        - createTable:
+            tableName: payment_advance_exception
+            columns:
+              - column: {name: id, type: bigint, autoIncrement: true, constraints: {primaryKey: true, nullable: false, primaryKeyName: pk_payment_advance_exception}}
+              - column: {name: record_ref, type: varchar(20), constraints: {nullable: false, unique: true, uniqueConstraintName: uk_payment_advance_exception_ref}}
+              - column: {name: policy_ref, type: varchar(20), constraints: {nullable: false}}
+              - column: {name: period_start, type: date, constraints: {nullable: false}}
+              - column: {name: amount, type: "decimal(15,2)", constraints: {nullable: false}}
+              - column: {name: reason, type: varchar(500), constraints: {nullable: false}}
+              - column: {name: status, type: varchar(20), constraints: {nullable: false}}
+              - column: {name: requested_by, type: varchar(100), constraints: {nullable: false}}
+              - column: {name: requested_at, type: timestamp(6), constraints: {nullable: false}}
+              - column: {name: decided_by, type: varchar(100)}
+              - column: {name: decided_at, type: timestamp(6)}
+              - column: {name: decision_note, type: varchar(500)}
+              - column: {name: used_by_transaction_id, type: bigint}
+              - column: {name: lock_version, type: int, defaultValueNumeric: 0, constraints: {nullable: false}}
+        - createIndex:
+            tableName: payment_advance_exception
+            indexName: ix_payment_advance_exception_policy
+            columns:
+              - column: {name: policy_ref}
+              - column: {name: status}
+        - addColumn:
+            tableName: prod_servicing_rule
+            columns:
+              - column: {name: max_advance_months, type: int}
+  - changeSet:
+      id: 265-payment-advance-controls
+      author: nsure
+      changes:
+        - sql:
+            comment: >-
+              How far ahead a premium period may be paid, per channel: a period may be paid only when it starts no
+              more than this many months from today. A product's servicing rule may set its own limit.
+            sql: |
+              INSERT INTO operational_control
+                (control_key, name, description, control_type, enabled, numeric_value, fail_mode, min_value, max_value, requires_reason)
+              SELECT 'payment.advance_months_staff', 'Advance premium limit (staff)',
+                     'A premium recorded by staff may pay a period starting at most this many months from today; beyond it needs an approved exception.',
+                     'THRESHOLD', TRUE, 1, 'CLOSED', 0, 24, TRUE
+              WHERE NOT EXISTS (SELECT 1 FROM operational_control WHERE control_key = 'payment.advance_months_staff');
+              INSERT INTO operational_control
+                (control_key, name, description, control_type, enabled, numeric_value, fail_mode, min_value, max_value, requires_reason)
+              SELECT 'payment.advance_months_portal', 'Advance premium limit (customer portal)',
+                     'A customer may pay a period starting at most this many months from today in the portal.',
+                     'THRESHOLD', TRUE, 1, 'CLOSED', 0, 24, TRUE
+              WHERE NOT EXISTS (SELECT 1 FROM operational_control WHERE control_key = 'payment.advance_months_portal');
+  - changeSet:
+      id: 265-payment-advance-exception-permission
+      author: nsure
+      changes:
+        - sql:
+            comment: >-
+              Paying beyond the advance limit is an exception decided by a finance approver (the roles that approve
+              journals and receipt reversals), never by the person who asked for it.
+            sql: |
+              INSERT INTO app_permission (permission_group, code, entity_name, action_name, can_maker_checker, function_name)
+              SELECT 'payments', 'APPROVE_PAYMENT_EXCEPTION', 'PAYMENT_EXCEPTION', 'APPROVE', TRUE,
+                     'Approve or reject a request to pay a premium beyond the advance limit, raised by someone else'
+              WHERE NOT EXISTS (SELECT 1 FROM app_permission WHERE code = 'APPROVE_PAYMENT_EXCEPTION');
+              INSERT INTO app_role_permission (role_id, permission_id)
+              SELECT DISTINCT rp.role_id, p.id
+                FROM app_role_permission rp
+                JOIN app_permission j ON j.id = rp.permission_id AND j.code = 'APPROVE_JOURNAL'
+                JOIN app_permission p ON p.code = 'APPROVE_PAYMENT_EXCEPTION'
+               WHERE NOT EXISTS (SELECT 1 FROM app_role_permission x WHERE x.role_id = rp.role_id AND x.permission_id = p.id);

@@ -685,7 +685,7 @@ class ServicingApiTest {
         assertThat(events("CoverLapsed", policy)).isEqualTo(1);
 
         // NS-IL03-004: the premium is received, but cover stays off until the reinstatement is approved.
-        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", "{\"method\":\"Orange Money\"}"))
+        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", com.nsure.testsupport.Payments.staff(mockMvc, policy, "admin", "Orange Money")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isOk());
         mockMvc.perform(get("/servicing/policies/" + policy).with(signedIn("admin", "password")))
                 .andExpect(jsonPath("$.policy.contractStatus").value("Reinstatement Pending"))
@@ -754,7 +754,7 @@ class ServicingApiTest {
                                 + "\",\"product\":\"" + product + "\",\"tier\":\"" + tier + "\"" + extra + "}"))
                         .andExpect(status().isOk())
                         .andReturn().getResponse().getContentAsString(), "$.id");
-        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", "{\"method\":\"Bank EFT\"}"))
+        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", com.nsure.testsupport.Payments.staff(mockMvc, policy, "admin", "Bank EFT")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("Active"));
         return policy;

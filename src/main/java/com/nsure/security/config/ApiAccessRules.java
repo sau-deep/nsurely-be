@@ -121,6 +121,8 @@ public final class ApiAccessRules {
             rule(POST, "/portfolio/shop/policies/*/declaration/otp", customer()),
             rule(POST, "/portfolio/shop/policies/*/declaration", customer()),
             rule(POST, "/portfolio/shop/policies/*/pay", customer()),
+            // NS-32: what paying now would collect, before the customer confirms it.
+            rule(GET, "/portfolio/shop/policies/*/payment-quote", customer()),
             // Checkout (spec 13 §8.1): a customer pays their own policy; polling checks ownership or READ_PAYMENT.
             rule(POST, "/checkout/*/pay", customer()),
             rule(GET, "/checkout/transactions/*", authenticated()),
@@ -201,6 +203,11 @@ public final class ApiAccessRules {
             rule(POST, "/portfolio/quotes/*/requote", anyOf("CREATE_POLICY", "CREATE_APPLICATION")),
             rule(POST, "/portfolio/policies/sweep", anyOf("UPDATE_POLICY")),
             rule(POST, "/portfolio/policies/*/payments", anyOf("UPDATE_POLICY")),
+            // NS-20: the quote staff confirm, and advance exceptions decided by a finance approver.
+            rule(GET, "/portfolio/policies/*/payment-quote", anyOf("UPDATE_POLICY")),
+            rule(POST, "/portfolio/policies/*/payment-exceptions", anyOf("UPDATE_POLICY")),
+            rule(GET, "/portfolio/payment-exceptions", anyOf("UPDATE_POLICY", "APPROVE_PAYMENT_EXCEPTION", "READ_PAYMENT")),
+            rule(POST, "/portfolio/payment-exceptions/*/decision", anyOf("APPROVE_PAYMENT_EXCEPTION")),
             rule(POST, "/portfolio/policies/*/cancel", anyOf("UPDATE_POLICY")),
             rule(POST, "/portfolio/policies/*/beneficiaries", anyOf("UPDATE_POLICY")),
             rule(POST, "/portfolio/policies/*/beneficiaries/*/verify-payout", anyOf("UPDATE_POLICY")),

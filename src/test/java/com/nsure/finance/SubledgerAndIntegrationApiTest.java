@@ -152,7 +152,7 @@ class SubledgerAndIntegrationApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.inForce").value(true));
         String[] policy = pendingPolicy("Boipelo Rre", "boipelo");
-        mockMvc.perform(json(post("/portfolio/policies/" + policy[0] + "/payments"), "admin", "{\"method\":\"Card\"}"))
+        mockMvc.perform(json(post("/portfolio/policies/" + policy[0] + "/payments"), "admin", com.nsure.testsupport.Payments.staff(mockMvc, policy[0], "admin", "Card")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isOk());
         dispatch();
         String exceptions = mockMvc.perform(get("/finance/exceptions").with(signedIn("finance", "password")))
@@ -277,7 +277,7 @@ class SubledgerAndIntegrationApiTest {
     @Test
     void reversalExportAndPeriodClose() throws Exception {
         String[] policy = pendingPolicy("Tumelo Kgosi", "tumelo");
-        mockMvc.perform(json(post("/portfolio/policies/" + policy[0] + "/payments"), "admin", "{\"method\":\"Card\"}"))
+        mockMvc.perform(json(post("/portfolio/policies/" + policy[0] + "/payments"), "admin", com.nsure.testsupport.Payments.staff(mockMvc, policy[0], "admin", "Card")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isOk());
         dispatch();
         String journals = mockMvc.perform(get("/finance/journals?eventType=PremiumReceived")
@@ -373,7 +373,7 @@ class SubledgerAndIntegrationApiTest {
 
         // An event dated in the closed period posts to the next open one, keeping its event date.
         String[] later = pendingPolicy("Oratile Dube", "oratile");
-        mockMvc.perform(json(post("/portfolio/policies/" + later[0] + "/payments"), "admin", "{\"method\":\"Card\"}"))
+        mockMvc.perform(json(post("/portfolio/policies/" + later[0] + "/payments"), "admin", com.nsure.testsupport.Payments.staff(mockMvc, later[0], "admin", "Card")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isOk());
         dispatch();
         String posted = mockMvc.perform(get("/finance/journals?eventType=PremiumReceived")

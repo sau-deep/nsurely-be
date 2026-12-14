@@ -147,7 +147,8 @@ class AccessScopingApiTest {
                                 + "\"Term Life\",\"amount\":50000,\"premium\":50}"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.id");
         mockMvc.perform(post("/portfolio/policies/" + policy + "/payments").with(signedIn("admin", "password"))
-                .contentType(MediaType.APPLICATION_JSON).content("{\"method\":\"Bank EFT\"}")).andExpect(status().isOk());
+                .contentType(MediaType.APPLICATION_JSON).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key())
+                .content(com.nsure.testsupport.Payments.staff(mockMvc, policy, "admin"))).andExpect(status().isOk());
         String claim = JsonPath.read(mockMvc.perform(post("/portfolio/shop/claims").with(signedIn("bonoloh", "password1"))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"policy\":\"" + policy + "\",\"claimantName\":"
                                 + "\"Next Of Kin\",\"claimantMobile\":\"+267 72 000 000\",\"claimantRelationship\":\"Spouse\","

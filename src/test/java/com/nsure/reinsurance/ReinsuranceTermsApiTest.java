@@ -218,7 +218,7 @@ class ReinsuranceTermsApiTest {
                         .content("{\"product\":\"" + product + "\",\"tier\":\"" + tier + "\"}"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         String policy = JsonPath.read(shop, "$.requests[0].id");
-        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", "{\"method\":\"Bank EFT\"}"))
+        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", com.nsure.testsupport.Payments.staff(mockMvc, policy, "admin", "Bank EFT")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isOk());
         return policy;
     }

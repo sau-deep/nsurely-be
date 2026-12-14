@@ -109,7 +109,7 @@ class UploadScannerHookTest {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         mockMvc.perform(json(post("/portfolio/policies/" + JsonPath.read(policy, "$.id") + "/payments"), "admin",
-                        "{\"method\":\"Bank EFT\"}"))
+                        com.nsure.testsupport.Payments.staff(mockMvc, JsonPath.read(policy, "$.id"), "admin")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isOk());
         String shop = mockMvc.perform(json(post("/portfolio/shop/claims"), username,
                         "{\"policy\":\"" + JsonPath.read(policy, "$.id") + "\",\"claimantName\":\"Next Of Kin\","

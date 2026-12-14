@@ -60,7 +60,7 @@ class PlatformFoundationsApiTest {
                         .andExpect(status().isOk())
                         .andReturn().getResponse().getContentAsString(), "$.id");
         // The first premium raises the policy's events, under the caller's correlation id.
-        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", "{\"method\":\"Bank EFT\"}")
+        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", com.nsure.testsupport.Payments.staff(mockMvc, policy, "admin", "Bank EFT")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key())
                         .header(CorrelationId.HEADER, "corr-order-0001"))
                 .andExpect(status().isOk());
         List<Object[]> events = tx.execute(s -> em.createQuery("select e.aggregateVersion, e.schemaVersion,"
@@ -176,7 +176,7 @@ class PlatformFoundationsApiTest {
                                 "{\"customerRef\":\"" + customer + "\",\"product\":\"Term Life\",\"amount\":20000,\"premium\":50}"))
                         .andExpect(status().isOk())
                         .andReturn().getResponse().getContentAsString(), "$.id");
-        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", "{\"method\":\"Bank EFT\"}"))
+        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", com.nsure.testsupport.Payments.staff(mockMvc, policy, "admin", "Bank EFT")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isOk());
         jdbc.update("update int_outbox_event set schema_version = 2 where aggregate_ref = ? and aggregate_version = 1", policy);
         outbox.dispatch();
@@ -235,7 +235,7 @@ class PlatformFoundationsApiTest {
                                 "{\"customerRef\":\"" + customer + "\",\"product\":\"Term Life\",\"amount\":20000,\"premium\":50}"))
                         .andExpect(status().isOk())
                         .andReturn().getResponse().getContentAsString(), "$.id");
-        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", "{\"method\":\"Bank EFT\"}"))
+        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", com.nsure.testsupport.Payments.staff(mockMvc, policy, "admin", "Bank EFT")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isOk());
         String lodged = mockMvc.perform(json(post("/portfolio/claims"), "admin", "{\"policy\":\"" + policy
                                 + "\",\"claimantName\":\"Mpho Stale\",\"claimantMobile\":\"+267 71 400 004\","

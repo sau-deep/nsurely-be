@@ -149,7 +149,7 @@ class CollectionsApiTest {
         assertThat((List<String>) JsonPath.read(journals, own + ".lines[*].accountCode")).containsExactly("4000", "1000");
 
         // Paying again resumes cover; the period without cover is waived, not owed.
-        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", "{\"method\":\"Bank EFT\"}"))
+        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", com.nsure.testsupport.Payments.staff(mockMvc, policy, "admin", "Bank EFT")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("Active"));
         account = account(policy);
@@ -339,7 +339,7 @@ class CollectionsApiTest {
 
     private String paidPolicy(String name, String phone) throws Exception {
         String policy = pendingPolicy(name, phone);
-        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", "{\"method\":\"Bank EFT\"}"))
+        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", com.nsure.testsupport.Payments.staff(mockMvc, policy, "admin", "Bank EFT")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("Active"));
         return policy;

@@ -35,6 +35,7 @@ import org.springframework.web.util.HtmlUtils;
 public class CheckoutController {
 
     private final PaymentSettlementService settlement;
+    private final PremiumCollectionService collection;
     private final PaymentGateways gateways;
     private final PaymentTransactionRepository transactions;
     private final PortfolioService portfolio;
@@ -44,13 +45,14 @@ public class CheckoutController {
     private final String publicBaseUrl;
     private final org.springframework.transaction.support.TransactionTemplate rawLog;
 
-    public CheckoutController(PaymentSettlementService settlement, PaymentGateways gateways,
+    public CheckoutController(PaymentSettlementService settlement, PremiumCollectionService collection, PaymentGateways gateways,
             PaymentTransactionRepository transactions,
             PortfolioService portfolio, PlatformSecurityContext security, EntityManager em,
             org.springframework.transaction.PlatformTransactionManager transactionManager,
             @Value("${nsure.payments.ui-base-url:http://127.0.0.1:5180/#}") String uiBaseUrl,
             @Value("${nsure.payments.public-base-url:http://127.0.0.1:5180/api}") String publicBaseUrl) {
         this.settlement = settlement;
+        this.collection = collection;
         this.gateways = gateways;
         this.transactions = transactions;
         this.portfolio = portfolio;
@@ -61,10 +63,14 @@ public class CheckoutController {
         this.publicBaseUrl = trimSlash(publicBaseUrl);
     }
 
-    /** A customer starts paying their own policy: {method}. Never takes an amount — the server re-prices (§8.4). */
+    /**
+     * A customer starts paying their own policy: {method}, optionally the {amount, periodStart} the screen confirmed.
+     * The server re-prices (§8.4) and applies the portal's advance limit and debit-in-flight block (NS-32).
+     */
     @PostMapping("/checkout/{policyRef}/pay")
     public PaymentSettlementService.PaymentInitiation pay(@PathVariable String policyRef, @RequestBody JsonNode body) {
         CustomerAccount account = portfolio.checkoutAllowed(policyRef);
+        collection.assertPortalCheckout(policyRef, body);
         return settlement.initiate(policyRef, body.path("method").asText(null), account.getLoginUsername());
     }
 
