@@ -264,9 +264,6 @@ public class PremiumCollectionService {
         PaymentTransaction tx = transactions.findById(result.transactionId())
                 .orElseThrow(() -> new NotFoundException("Payment transaction not found"));
         if (!PaymentTransaction.FAILED.equals(tx.getStatus())) {
-            if (exception != null) {
-                exception.use(tx.getId());
-            }
             if (offMandate != null) {
                 history.record(WorkflowHistory.POLICY, policy.getRef(), policy.getCustomerName(),
                         "Premium Off Mandate", policy.getStatus(), policy.getStatus(), "Premium for " + period.start()
@@ -505,6 +502,15 @@ public class PremiumCollectionService {
                 .getResultStream().findFirst().orElse(null);
         if (row == null || !row.getPolicyRef().equals(policyRef) || !row.getPeriodStart().equals(start)
                 || row.getAmount().compareTo(amount) != 0 || !PaymentAdvanceException.APPROVED.equals(row.getStatus())) {
+            return null;
+        }
+        // Bound to another attempt still open at the provider: that attempt uses it if it settles.
+        boolean bound = em.createQuery("select count(t) from PaymentTransaction t where t.advanceExceptionId = :id"
+                        + " and t.status not in :ended", Long.class)
+                .setParameter("id", row.getId())
+                .setParameter("ended", List.of(PaymentTransaction.FAILED, PaymentTransaction.EXPIRED))
+                .getSingleResult() > 0;
+        if (bound) {
             return null;
         }
         return row;

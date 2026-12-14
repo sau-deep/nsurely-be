@@ -294,6 +294,7 @@ public class PaymentSettlementService {
                     .setParameter("tx", tx.getId())
                     .getResultStream().findFirst().orElse(null);
             tx.settle(paymentId, via);
+            useAdvanceException(tx);
             log(tx, tx.getProvider(), "settled", Map.of("policy", policy.getRef(), "status", policy.getStatus(),
                     "via", via));
         } catch (IllegalArgumentException | com.nsure.common.exception.ConflictException ex) {
@@ -305,6 +306,29 @@ public class PaymentSettlementService {
                             + tx.getPolicyRef() + " was paid at the provider but not applied: " + ex.getMessage()
                             + ". Refund or re-apply it.", "not-applied:" + tx.getId(), "system");
         }
+    }
+
+    /**
+     * An advance exception the confirmed payment named is used only now, once the premium is applied (NS-20): an
+     * attempt that fails or expires leaves it approved for the next try. If it was used meanwhile, the money is already
+     * applied, so finance is told rather than the receipt refused.
+     */
+    private void useAdvanceException(PaymentTransaction tx) {
+        if (tx.getAdvanceExceptionId() == null) {
+            return;
+        }
+        PaymentAdvanceException exception = em.find(PaymentAdvanceException.class, tx.getAdvanceExceptionId(),
+                LockModeType.PESSIMISTIC_WRITE);
+        if (exception != null && PaymentAdvanceException.APPROVED.equals(exception.getStatus())) {
+            exception.use(tx.getId());
+            return;
+        }
+        alerts.raise("PAYMENT_RECONCILIATION", "READ_PAYMENT", "Advance exception not available for transaction "
+                        + tx.getId(), "Transaction " + tx.getId() + " on " + tx.getPolicyRef() + " settled a premium"
+                        + " paid ahead under advance exception " + (exception == null ? tx.getAdvanceExceptionId()
+                                : exception.getRef() + " (" + exception.getStatus().toLowerCase() + ")")
+                        + ", which was no longer approved. Review the payment.",
+                "advance-exception:" + tx.getId(), "system");
     }
 
     @Transactional(readOnly = true)

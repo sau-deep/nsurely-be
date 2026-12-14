@@ -271,6 +271,11 @@ class PremiumCollectionApiTest {
         assertOneCollection(policy, 3);
         assertThat(jdbc.queryForObject("select status from payment_advance_exception where record_ref = ?",
                 String.class, ref)).isEqualTo("USED");
+        // Used by the attempt that settled, at settlement: an attempt that never settles leaves it approved.
+        assertThat(jdbc.queryForObject("select x.used_by_transaction_id from payment_advance_exception x where"
+                + " x.record_ref = ?", Long.class, ref)).isEqualTo(jdbc.queryForObject("select id from payment_transaction"
+                + " where advance_exception_id = (select id from payment_advance_exception where record_ref = ?)"
+                + " and status = 'SETTLED'", Long.class, ref));
         // The used exception does not open the following period.
         JsonNode after = quote(policy, "admin");
         ObjectNode reuse = (ObjectNode) JSON.readTree(confirmation(after, "Bank EFT", "EFT-ADV3-" + suffix()));
