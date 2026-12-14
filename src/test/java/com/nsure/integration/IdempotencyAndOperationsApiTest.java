@@ -165,7 +165,7 @@ class IdempotencyAndOperationsApiTest {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         String ref = JsonPath.read(body, "$.id");
-        mockMvc.perform(json(post("/portfolio/policies/" + ref + "/payments"), "admin", "{\"method\":\"Bank EFT\"}"))
+        mockMvc.perform(json(post("/portfolio/policies/" + ref + "/payments"), "admin", com.nsure.testsupport.Payments.staff(mockMvc, ref, "admin", "Bank EFT")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isOk());
         jdbc.update("update ins_policy set cover_start_date = ? where record_ref = ?", LocalDate.now().minusDays(60), ref);
         return ref;

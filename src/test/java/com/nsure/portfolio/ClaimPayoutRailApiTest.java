@@ -241,7 +241,7 @@ class ClaimPayoutRailApiTest {
                         "{\"name\":\"" + name + "\",\"product\":\"Term Life\",\"amount\":50000,\"premium\":50}"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         String policy = JsonPath.read(body, "$.id");
-        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", "{\"method\":\"Bank EFT\"}"))
+        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", com.nsure.testsupport.Payments.staff(mockMvc, policy, "admin", "Bank EFT")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isOk());
         tx.executeWithoutResult(s -> em.createQuery("update InsurancePolicy p set p.coverStartDate = :start where p.ref = :ref")
                 .setParameter("start", LocalDate.now().minusDays(60)).setParameter("ref", policy).executeUpdate());

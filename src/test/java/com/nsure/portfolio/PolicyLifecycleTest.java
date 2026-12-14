@@ -55,7 +55,7 @@ class PolicyLifecycleTest {
         assertThat(moved).contains(policy);
         assertThat(statusOf(policy)).isEqualTo(PolicyWorkflow.ACTIVE_NO_COVER);
 
-        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", "{\"method\":\"Orange Money\"}"))
+        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", com.nsure.testsupport.Payments.staff(mockMvc, policy, "admin", "Orange Money")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isOk());
         assertThat(statusOf(policy)).isEqualTo(PolicyWorkflow.ACTIVE);
         // TC-18: the original cover start stands, so waiting periods are not restarted.
@@ -84,7 +84,7 @@ class PolicyLifecycleTest {
         List<String> again = tx.execute(s -> policies.lapseOverdue());
         assertThat(again).doesNotContain(policy);
 
-        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", "{\"method\":\"Orange Money\"}"))
+        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", com.nsure.testsupport.Payments.staff(mockMvc, policy, "admin", "Orange Money")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("Active"));
         mockMvc.perform(get("/portfolio/history/policy/" + policy).with(signedIn("admin", "password")))
@@ -118,7 +118,7 @@ class PolicyLifecycleTest {
                 .andExpect(jsonPath("$[?(@.action == 'Cover Ended')]").isNotEmpty())
                 .andExpect(jsonPath("$[?(@.action == 'Lapsed')]").isNotEmpty());
         // TC-21: a premium after lapse does not reinstate.
-        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", "{\"method\":\"Orange Money\"}"))
+        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", com.nsure.testsupport.Payments.staff(mockMvc, policy, "admin", "Orange Money")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isUnprocessableEntity());
     }
 
@@ -169,7 +169,7 @@ class PolicyLifecycleTest {
                 .andReturn().getResponse().getContentAsString();
         String ref = JsonPath.read(body, "$.id");
         // Staff issue makes an offer; cover starts on the first premium (NS-IL01-006).
-        mockMvc.perform(json(post("/portfolio/policies/" + ref + "/payments"), "admin", "{\"method\":\"Bank EFT\"}"))
+        mockMvc.perform(json(post("/portfolio/policies/" + ref + "/payments"), "admin", com.nsure.testsupport.Payments.staff(mockMvc, ref, "admin", "Bank EFT")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("Active"));
         return ref;

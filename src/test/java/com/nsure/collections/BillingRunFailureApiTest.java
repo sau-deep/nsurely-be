@@ -132,7 +132,7 @@ class BillingRunFailureApiTest {
         String policy = JsonPath.read(mockMvc.perform(json(post("/portfolio/policies"), "admin", "{\"customerRef\":\""
                                 + customer + "\",\"product\":\"Term Life\",\"amount\":20000,\"premium\":50}"))
                         .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.id");
-        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", "{\"method\":\"Bank EFT\"}"))
+        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", com.nsure.testsupport.Payments.staff(mockMvc, policy, "admin", "Bank EFT")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isOk());
         jdbc.update("update ins_policy set next_premium_due = ? where record_ref = ?", LocalDate.now().minusDays(5), policy);
         return policy;

@@ -89,7 +89,7 @@ class ReinsuranceExposureApiTest {
         String gold = buy(username, "Gold");
         // NS-SH07-002: BWP 1.5m at 25% would cede 375,000; the treaty takes 300,000 on one life, so the 75,000
         // excess is referred and cover does not start until the reinsurer accepts it.
-        mockMvc.perform(json(post("/portfolio/policies/" + gold + "/payments"), "admin", "{\"method\":\"Bank EFT\"}"))
+        mockMvc.perform(json(post("/portfolio/policies/" + gold + "/payments"), "admin", com.nsure.testsupport.Payments.staff(mockMvc, gold, "admin", "Bank EFT")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("facultative placement")));
         assertThat(exposures(gold)).isEmpty();
@@ -97,7 +97,7 @@ class ReinsuranceExposureApiTest {
         amount(field("/reinsurance/facultative", fac, "excessSum"), "75000");
         assertThat(field("/reinsurance/facultative", fac, "status")).isEqualTo("REFERRED");
         // Asking again finds the same referral, not a second one.
-        mockMvc.perform(json(post("/portfolio/policies/" + gold + "/payments"), "admin", "{\"method\":\"Bank EFT\"}"))
+        mockMvc.perform(json(post("/portfolio/policies/" + gold + "/payments"), "admin", com.nsure.testsupport.Payments.staff(mockMvc, gold, "admin", "Bank EFT")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isUnprocessableEntity());
         assertThat(referral(gold)).isEqualTo(fac);
 
@@ -137,7 +137,7 @@ class ReinsuranceExposureApiTest {
 
         // A second policy for the same life finds the capacity used up: all of its ceded sum is referred first.
         String bronze = buy(username, "Bronze");
-        mockMvc.perform(json(post("/portfolio/policies/" + bronze + "/payments"), "admin", "{\"method\":\"Bank EFT\"}"))
+        mockMvc.perform(json(post("/portfolio/policies/" + bronze + "/payments"), "admin", com.nsure.testsupport.Payments.staff(mockMvc, bronze, "admin", "Bank EFT")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isUnprocessableEntity());
         String second = referral(bronze);
         amount(field("/reinsurance/facultative", second, "aggregateSum"), "1875000");
@@ -281,7 +281,7 @@ class ReinsuranceExposureApiTest {
     }
 
     private void pay(String policy) throws Exception {
-        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", "{\"method\":\"Bank EFT\"}"))
+        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", com.nsure.testsupport.Payments.staff(mockMvc, policy, "admin", "Bank EFT")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isOk());
     }
 

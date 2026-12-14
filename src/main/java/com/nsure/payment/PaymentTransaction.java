@@ -121,11 +121,80 @@ public class PaymentTransaction {
     @Column(name = "premium_payment_id")
     private Long premiumPaymentId;
 
+    /** NS-20 / NS-32: STAFF or PORTAL for a confirmed premium; null for checkout, collections and older rows. */
+    @Column(length = 20)
+    private String channel;
+
+    /** The caller's Idempotency-Key for one intentional payment, unique per policy. */
+    @Column(name = "client_key", length = 64)
+    private String clientKey;
+
+    /** SHA-256 of what the caller confirmed (amount, method, reference, period, exception). */
+    @Column(name = "request_fingerprint", length = 64)
+    private String requestFingerprint;
+
+    /** The reference the money was received under (bank or wallet reference), unique within its scope. */
+    @Column(name = "external_reference", length = 60)
+    private String externalReference;
+
+    @Column(name = "reference_scope", length = 40)
+    private String referenceScope;
+
+    @Column(name = "advance_exception_id")
+    private Long advanceExceptionId;
+
+    @Column(name = "off_mandate_reason", length = 500)
+    private String offMandateReason;
+
+    /** Reconciliation: sweep passes that failed with an error, the earliest next pass, and the last error. */
+    @Column(name = "sweep_attempts", nullable = false)
+    private int sweepAttempts;
+
+    @Column(name = "next_sweep_at")
+    private LocalDateTime nextSweepAt;
+
+    @Column(name = "last_sweep_error", length = 500)
+    private String lastSweepError;
+
+    /** Null while reconciliation runs normally; EXCEPTION once it is with Finance (no more automatic passes). */
+    @Column(name = "reconciliation_state", length = 20)
+    private String reconciliationState;
+
     @Version
     @Column(nullable = false)
     private long version;
 
+    public static final String RECONCILIATION_EXCEPTION = "EXCEPTION";
+
     protected PaymentTransaction() {
+    }
+
+    /** NS-20 / NS-32: the confirmed command this attempt carries out. */
+    void confirmed(String channel, String clientKey, String fingerprint, String externalReference,
+            String referenceScope, Long advanceExceptionId, String offMandateReason) {
+        this.channel = channel;
+        this.clientKey = clientKey;
+        this.requestFingerprint = fingerprint;
+        this.externalReference = externalReference;
+        this.referenceScope = externalReference == null ? null : referenceScope;
+        this.advanceExceptionId = advanceExceptionId;
+        this.offMandateReason = offMandateReason;
+    }
+
+    /** A sweep pass failed with an error: retry after {@code next}, or hand to Finance once {@code exhausted}. */
+    void sweepFailed(String error, LocalDateTime next, boolean exhausted) {
+        this.sweepAttempts++;
+        this.lastSweepError = error == null ? null : error.length() <= 500 ? error : error.substring(0, 500);
+        this.nextSweepAt = next;
+        if (exhausted) {
+            this.reconciliationState = RECONCILIATION_EXCEPTION;
+        }
+    }
+
+    /** Reconciliation could not reach a verified answer; Finance decides. The status is left as the provider said. */
+    void reconciliationException(String error) {
+        this.lastSweepError = error == null ? null : error.length() <= 500 ? error : error.substring(0, 500);
+        this.reconciliationState = RECONCILIATION_EXCEPTION;
     }
 
     PaymentTransaction(String policyRef, String customerRef, String provider, String paymentMethod,
@@ -303,5 +372,45 @@ public class PaymentTransaction {
 
     public Long getPremiumPaymentId() {
         return premiumPaymentId;
+    }
+
+    public String getChannel() {
+        return channel;
+    }
+
+    public String getClientKey() {
+        return clientKey;
+    }
+
+    public String getRequestFingerprint() {
+        return requestFingerprint;
+    }
+
+    public String getExternalReference() {
+        return externalReference;
+    }
+
+    public Long getAdvanceExceptionId() {
+        return advanceExceptionId;
+    }
+
+    public String getOffMandateReason() {
+        return offMandateReason;
+    }
+
+    public int getSweepAttempts() {
+        return sweepAttempts;
+    }
+
+    public LocalDateTime getNextSweepAt() {
+        return nextSweepAt;
+    }
+
+    public String getLastSweepError() {
+        return lastSweepError;
+    }
+
+    public String getReconciliationState() {
+        return reconciliationState;
     }
 }

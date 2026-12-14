@@ -71,7 +71,7 @@ class ProductionDemoPaymentsTest {
         for (Map.Entry<String, String> entry : customers.entrySet()) {
             String policy = fixtures.pendingPolicy("Demo " + entry.getValue(), entry.getValue());
             mockMvc.perform(json(post("/portfolio/shop/policies/" + policy + "/pay"), entry.getValue(),
-                            "{\"method\":\"" + entry.getKey() + "\"}"))
+                            com.nsure.testsupport.Payments.portal(mockMvc, policy, entry.getValue(), entry.getKey())).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                     .andExpect(status().isOk());
             assertThat(fixtures.policyStatus(policy)).isEqualTo("Active");
             assertThat(fixtures.count("select count(t) from PaymentTransaction t where t.policyRef = '" + policy

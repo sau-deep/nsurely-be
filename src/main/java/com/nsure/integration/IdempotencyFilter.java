@@ -69,7 +69,7 @@ public class IdempotencyFilter extends OncePerRequestFilter {
     private final long retentionHours;
 
     public IdempotencyFilter(EntityManager em, PlatformTransactionManager transactions, ObjectMapper mapper,
-            @Value("${nsure.idempotency.paths:/portfolio/policies,/portfolio/claims,/portfolio/shop/claims,/care-cash,/collections,"
+            @Value("${nsure.idempotency.paths:/portfolio/policies,/portfolio/claims,/portfolio/shop/claims,/portfolio/shop/policies,/care-cash,/collections,"
                     + "/finance,/checkout,/payments,/integration/payment-notifications,/reinsurance,/distribution,"
                     + "/group/schemes,/group/census-batches,/grouplife,/credit,/partner}") List<String> paths,
             @Value("${nsure.idempotency.retention-hours:72}") long retentionHours) {

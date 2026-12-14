@@ -78,6 +78,23 @@ public class PaymentSettlementService {
     /** {@code manual}: a premium staff collected offline and record here (MANUAL rail, settles inline). */
     @Transactional(noRollbackFor = IllegalArgumentException.class)
     public PaymentInitiation initiate(String policyRef, String method, String actor, boolean manual) {
+        return initiate(policyRef, method, actor, manual, null);
+    }
+
+    /**
+     * NS-20 / NS-32: what the caller confirmed, checked by {@link PremiumCollectionService} under the policy lock and
+     * stored on the attempt: its channel, Idempotency-Key and request fingerprint, the external reference (unique in
+     * its scope), the advance exception it uses and why it is off the mandate. {@code amount} and {@code periodStart}
+     * are re-checked here against what this attempt will collect.
+     */
+    public record Confirmation(String channel, String clientKey, String fingerprint, String externalReference,
+            String referenceScope, Long advanceExceptionId, String offMandateReason, BigDecimal amount,
+            java.time.LocalDate periodStart) {
+    }
+
+    @Transactional(noRollbackFor = IllegalArgumentException.class)
+    public PaymentInitiation initiate(String policyRef, String method, String actor, boolean manual,
+            Confirmation confirmation) {
         InsurancePolicy policy = policies.policy(policyRef);
         em.lock(policy, LockModeType.PESSIMISTIC_WRITE);
         PolicyWorkflow.Period period = policies.assertPayable(policy);
@@ -87,6 +104,11 @@ public class PaymentSettlementService {
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Choose a payment method: " + String.join(", ", PolicyWorkflow.PAYMENT_METHODS) + "."));
         BigDecimal amount = agreedPremium(policy);
+        if (confirmation != null && (confirmation.amount().compareTo(amount) != 0
+                || !confirmation.periodStart().equals(period.start()))) {
+            throw new com.nsure.common.exception.ConflictException("The premium or period changed while this payment"
+                    + " was being confirmed. Nothing was collected; refresh and confirm again.");
+        }
         // Chosen first: a method no provider can take here is refused before an open attempt is resumed.
         PaymentGateway gateway = manual ? gateways.manual() : gateways.forMethod(paymentMethod);
 
@@ -102,6 +124,11 @@ public class PaymentSettlementService {
         PaymentTransaction tx = new PaymentTransaction(policy.getRef(), policy.getCustomerRef(), gateway.provider(),
                 paymentMethod, reference, idempotencyKey(policy.getRef(), period, attempts.size() + 1), amount, com.nsure.common.InsurerCurrency.code(),
                 period.purpose(), period.start(), period.end(), LocalDateTime.now().plusHours(1), actor);
+        if (confirmation != null) {
+            tx.confirmed(confirmation.channel(), confirmation.clientKey(), confirmation.fingerprint(),
+                    confirmation.externalReference(), confirmation.referenceScope(), confirmation.advanceExceptionId(),
+                    confirmation.offMandateReason());
+        }
         transactions.save(tx);
 
         PaymentGateway.PaymentRequest request = new PaymentGateway.PaymentRequest(reference, policy.getRef(), amount,
@@ -134,6 +161,10 @@ public class PaymentSettlementService {
         PaymentTransaction tx = transactions.findByProviderTokenForUpdate(providerToken)
                 .orElseThrow(() -> new NotFoundException("Unknown payment transaction"));
         if (tx.isTerminal()) {
+            if (PaymentTransaction.EXPIRED.equals(tx.getStatus()) && !SWEEP.equals(via)
+                    && tx.getReconciliationState() == null) {
+                lateConfirmation(tx, providerToken, via);
+            }
             return tx;
         }
         tx.markPendingVerification();
@@ -167,6 +198,26 @@ public class PaymentSettlementService {
             }
         }
         return tx;
+    }
+
+    /**
+     * NS-20 / NS-32 reconciliation: the provider calls back on an attempt that already expired. It is verified with
+     * the provider; if the provider says the money was taken, nothing is applied automatically (the period may have
+     * been paid another way since): the attempt goes to Finance as a reconciliation exception to apply or refund.
+     */
+    private void lateConfirmation(PaymentTransaction tx, String providerToken, String via) {
+        PaymentGateway.Verification verification = gateways.byProvider(tx.getProvider())
+                .verify(tx.getProviderReference(), providerToken);
+        log(tx, tx.getProvider(), "verify after expiry (" + via + ")", verification);
+        if (verification.isPaid()) {
+            tx.reconciliationException("The provider reported this payment as paid after the attempt expired.");
+            alerts.raise("PAYMENT_RECONCILIATION", "READ_PAYMENT", "Paid after expiry: reconcile transaction "
+                            + tx.getId(),
+                    "Transaction " + tx.getId() + " (" + tx.getCurrency() + " " + tx.getAmount() + ") on "
+                            + tx.getPolicyRef() + " expired, then the provider reported it paid. No receipt was"
+                            + " written. Apply it to the policy or refund it.",
+                    "reconcile:" + tx.getId(), "system");
+        }
     }
 
     /**

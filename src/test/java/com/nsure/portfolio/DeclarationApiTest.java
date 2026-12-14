@@ -49,7 +49,7 @@ class DeclarationApiTest {
                 .andExpect(jsonPath("$[0].recordedBy").value("bontle"));
         mockMvc.perform(get("/portfolio/policies/" + policy + "/declarations").with(signedIn("support", "password")))
                 .andExpect(status().isForbidden());
-        mockMvc.perform(json(post("/portfolio/shop/policies/" + policy + "/pay"), "bontle", "{\"method\":\"MyZaka\"}"))
+        mockMvc.perform(json(post("/portfolio/shop/policies/" + policy + "/pay"), "bontle", com.nsure.testsupport.Payments.portal(mockMvc, policy, "bontle", "MyZaka")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.policies[0].status").value("Active"));
     }
@@ -73,7 +73,7 @@ class DeclarationApiTest {
         // BR-6: the lock is checked on sending a code and on paying.
         mockMvc.perform(json(post("/portfolio/shop/policies/" + policy + "/declaration/otp"), "oratile", "{}"))
                 .andExpect(status().isForbidden());
-        mockMvc.perform(json(post("/portfolio/shop/policies/" + policy + "/pay"), "oratile", "{\"method\":\"MyZaka\"}"))
+        mockMvc.perform(json(post("/portfolio/shop/policies/" + policy + "/pay"), "oratile", com.nsure.testsupport.Payments.portal(mockMvc, policy, "oratile", "MyZaka")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isForbidden());
         String lock = mockMvc.perform(get("/portfolio/shop/declaration").with(signedIn("oratile", "password1")))
                 .andExpect(status().isOk())

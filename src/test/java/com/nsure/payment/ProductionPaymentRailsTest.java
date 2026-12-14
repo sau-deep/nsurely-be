@@ -85,7 +85,7 @@ class ProductionPaymentRailsTest {
                     .andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath("$.message").value(Matchers.startsWith(method + " payments are not available")));
             mockMvc.perform(json(post("/portfolio/shop/policies/" + policy + "/pay"), "mphoprod",
-                            "{\"method\":\"" + method + "\"}"))
+                            com.nsure.testsupport.Payments.portal(mockMvc, policy, "mphoprod", method)).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                     .andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath("$.message").value(Matchers.startsWith(method + " payments are not available")));
         }
@@ -100,7 +100,7 @@ class ProductionPaymentRailsTest {
         mockMvc.perform(json(post("/checkout/" + policy + "/pay"), "kaboprod", "{\"method\":\"Card\"}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.message").value(Matchers.startsWith("Card payments are not available")));
-        mockMvc.perform(json(post("/portfolio/shop/policies/" + policy + "/pay"), "kaboprod", "{\"method\":\"Card\"}"))
+        mockMvc.perform(json(post("/portfolio/shop/policies/" + policy + "/pay"), "kaboprod", com.nsure.testsupport.Payments.portal(mockMvc, policy, "kaboprod", "Card")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isUnprocessableEntity());
         assertNothingCollected(policy);
         assertThat(fixtures.count("select count(t) from PaymentTransaction t where t.policyRef = '" + policy + "'"))

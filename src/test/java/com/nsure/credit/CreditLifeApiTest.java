@@ -70,7 +70,7 @@ class CreditLifeApiTest {
                 .andExpect(jsonPath("$.status").value("AWAITING_PREMIUM"))
                 .andExpect(jsonPath("$.coverStart").doesNotExist());
         assertThat(events("LoanDisbursed", ref)).isEqualTo(1);
-        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", "{\"method\":\"Bank EFT\"}"))
+        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", com.nsure.testsupport.Payments.staff(mockMvc, policy, "admin", "Bank EFT")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isOk());
         mockMvc.perform(get("/credit/loans/" + ref).with(signedIn("credit", "password")))
                 .andExpect(jsonPath("$.loan.status").value("COVER_ACTIVE"))
@@ -461,7 +461,7 @@ class CreditLifeApiTest {
         mockMvc.perform(json(post("/credit/loans/" + ref + "/disbursement"), "credit",
                         "{\"disbursementDate\":\"" + disbursed + "\",\"reference\":\"DISB-" + lenderLoanId + "\"}"))
                 .andExpect(status().isOk());
-        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", "{\"method\":\"Bank EFT\"}"))
+        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", com.nsure.testsupport.Payments.staff(mockMvc, policy, "admin", "Bank EFT")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("Active"));
         return new String[] {ref, policy};

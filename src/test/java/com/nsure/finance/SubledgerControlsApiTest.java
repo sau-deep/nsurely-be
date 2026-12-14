@@ -147,7 +147,7 @@ class SubledgerControlsApiTest {
         mockMvc.perform(post("/finance/posting-rules/PremiumReceived/versions/" + JsonPath.read(blocked, "$.version")
                 + "/approve").with(signedIn("secadmin", "password"))).andExpect(status().isOk());
         String funeral = pendingPolicy("Family Funeral");
-        mockMvc.perform(json(post("/portfolio/policies/" + funeral + "/payments"), "admin", "{\"method\":\"Bank EFT\"}"))
+        mockMvc.perform(json(post("/portfolio/policies/" + funeral + "/payments"), "admin", com.nsure.testsupport.Payments.staff(mockMvc, funeral, "admin", "Bank EFT")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("block the business action")));
         assertThat(jdbc.queryForObject("select status from ins_policy where record_ref = ?", String.class, funeral))
@@ -205,7 +205,7 @@ class SubledgerControlsApiTest {
 
     private String paidPolicy(String product) throws Exception {
         String policy = pendingPolicy(product);
-        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", "{\"method\":\"Bank EFT\"}"))
+        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", com.nsure.testsupport.Payments.staff(mockMvc, policy, "admin", "Bank EFT")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isOk());
         return policy;
     }

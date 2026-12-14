@@ -39,7 +39,7 @@ class CompensationTrackerApiTest {
         String policy = JsonPath.read(mockMvc.perform(json(post("/portfolio/policies"), "{\"customerRef\":\"" + customer
                         + "\",\"product\":\"Term Life\",\"amount\":20000,\"premium\":55}"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.id");
-        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "{\"method\":\"Bank EFT\"}"))
+        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), com.nsure.testsupport.Payments.staff(mockMvc, policy, "admin")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isOk());
         mockMvc.perform(post("/integration/outbox/dispatch").with(signedIn("admin", "password"))).andExpect(status().isOk());
         String receipt = jdbc.queryForObject("select receipt_ref from premium_payment where policy_ref = ?", String.class,
