@@ -267,11 +267,13 @@ public class ClaimWorkflow {
         claim.setCustomerRef(policy.getCustomerRef());
         claim.setProduct(policy.getProduct());
         claim.setPolicyRef(policy.getRef());
-        // A claim pays the cover in force on the event date (NS-SH05-002), not what the policy says today; an
-        // assessor may approve a partial amount.
-        claim.setAmount(financials.sumAssuredOn(policy, event));
+        claim.setEventDate(event.toString());
         claim.setNotificationSource(channel);
         coveredLife(claim, policy, input.coveredLife());
+        // A claim pays the cover in force on the event date (NS-SH05-002), not what the policy says today; an
+        // assessor may approve a partial amount. NS-18: that is the cover of the insured life the claim is for (the
+        // main insured when it names none), the same amount its benefit limit and reserve are held to.
+        claim.setAmount(financials.coverOn(claim, policy));
         claim.setPremium(BigDecimal.ZERO);
         move(claim, initialState);
         claim.setRecordDate(com.nsure.common.BusinessTime.today().format(DISPLAY));
@@ -330,7 +332,10 @@ public class ClaimWorkflow {
 
     /** Registration: the case reserve, the five checks, then straight-through approval or review. */
     private InsuranceClaim registerChecks(InsuranceClaim claim, InsurancePolicy policy, String actor) {
-        financials.reserve(claim, claim.getAmount(), "Initial case reserve on lodging", actor);
+        // NS-18: the reserve is what the claim can pay: its cover on the event date, less deductions, within the
+        // limits left, never the policy's headline amount.
+        financials.reserve(claim, financials.calculation(claim, policy).mostPayable(),
+                "Initial case reserve on lodging: the most payable on the event date", actor);
 
         boolean allPassed = runChecks(claim, policy);
         StpDecision stp = allPassed
@@ -887,7 +892,8 @@ public class ClaimWorkflow {
         }
         claim.reopen();
         move(claim, UNDER_REVIEW);
-        financials.reserve(claim, claim.getAmount(), "Re-established on reopening", actor.getUsername());
+        financials.reserve(claim, financials.calculation(claim, policies.policy(claim.getPolicyRef())).mostPayable(),
+                "Re-established on reopening at the most payable", actor.getUsername());
         history.record(WorkflowHistory.CLAIM, ref, claim.getCustomerName(), "Reopened", previous, UNDER_REVIEW,
                 "Reason: " + text + (setAside == null ? "" : " · setting aside the " + setAside.getDecision().toLowerCase(Locale.ROOT)
                         + " of " + setAside.getDecidedAt().toLocalDate() + " by " + setAside.getDecidedBy()
@@ -1027,9 +1033,6 @@ public class ClaimWorkflow {
         for (PolicyLifeCover life : financials.lives(policy)) {
             if (String.valueOf(life.getId()).equals(wanted) || wanted.equalsIgnoreCase(trim(life.getFullName()))) {
                 claim.coveredLife(life.getId(), life.getFullName());
-                if (life.getCoverAmount() != null && life.getCoverAmount().signum() > 0) {
-                    claim.setAmount(life.getCoverAmount());
-                }
                 return;
             }
         }

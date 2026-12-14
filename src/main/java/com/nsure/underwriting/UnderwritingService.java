@@ -83,6 +83,17 @@ public class UnderwritingService {
     static final String EV_WAIVED = "WAIVED";
 
     private static final String RULES_ACTOR = "rules";
+    /** NS-16: how the released configuration says the plan is underwritten. */
+    public static final String APPROACH_RULES = "RULES";
+    public static final String APPROACH_MANUAL = "MANUAL_REVIEW";
+    static final String MANUAL_REVIEW_REASON = "Manual review: product configuration ";
+
+    /** NS-16: honour the product configuration's "Manual review" approach (demo default on). */
+    @org.springframework.beans.factory.annotation.Value("${nsure.underwriting.honour-product-approach:true}")
+    private boolean honourProductApproach = true;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.nsure.portfolio.UnderwritingApproach approaches;
     private static final Set<String> IN_FORCE = Set.of("Active", "Grace", "Pending Payment", "Active - No Cover");
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
     private static final int EVIDENCE_DUE_DAYS = 14;
@@ -253,6 +264,24 @@ public class UnderwritingService {
                         + " accepted.");
             }
         }
+        // NS-16: the released product configuration's underwriting approach. "Manual review" refers every application
+        // on the plan to an underwriter, whatever the automatic limits say; its own evidence limit asks for evidence.
+        com.nsure.portfolio.UnderwritingApproach.Approach approach = approachOf(app);
+        c.approach = approach != null && approach.manualReview() ? APPROACH_MANUAL : APPROACH_RULES;
+        c.configRef = approach == null ? null : clip(approach.label(), 30);
+        if (APPROACH_MANUAL.equals(c.approach)) {
+            reasons.add(MANUAL_REVIEW_REASON + approach.label() + " sets the underwriting approach for " + c.product
+                    + " to manual review: an underwriter decides every application.");
+        }
+        if (approach != null && approach.maxCoverWithoutEvidence() != null
+                && c.sumAssured.compareTo(BigDecimal.valueOf(approach.maxCoverWithoutEvidence())) > 0) {
+            reasons.add("Sum assured " + Money.text(c.sumAssured) + " is above the " + Money.text(
+                    BigDecimal.valueOf(approach.maxCoverWithoutEvidence())) + " " + c.product
+                    + " accepts without evidence (" + approach.label() + ").");
+            if (wanted.stream().noneMatch(w -> "Medical examination report".equals(w[0]))) {
+                wanted.add(new String[] {"Medical examination report", "true"});
+            }
+        }
 
         boolean isNew = c.id == null;
         if (reasons.isEmpty()) {
@@ -282,7 +311,30 @@ public class UnderwritingService {
         return c;
     }
 
+    /** NS-16: the approach the released configuration sets for the application's plan, or null when none is set. */
+    private com.nsure.portfolio.UnderwritingApproach.Approach approachOf(InsuranceApplication app) {
+        if (!honourProductApproach || approaches == null) {
+            return null;
+        }
+        return approaches.of(app.getProduct(), app.getTier()).orElse(null);
+    }
+
+    /**
+     * NS-16: an application on a manual-review plan is never accepted by the rules. The approach is read again when
+     * the case was assessed before it was recorded, so a case accepted by the rules earlier is caught too.
+     */
+    private boolean manualReview(Case c, InsuranceApplication app) {
+        if (APPROACH_MANUAL.equals(c.approach)) {
+            return honourProductApproach;
+        }
+        com.nsure.portfolio.UnderwritingApproach.Approach approach = approachOf(app);
+        return approach != null && approach.manualReview();
+    }
+
     private void decideByRules(Case c, LocalDateTime now) {
+        if (APPROACH_MANUAL.equals(c.approach) && honourProductApproach) {
+            throw new IllegalStateException(c.ref + " is on a manual-review plan; the rules cannot accept it.");
+        }
         c.decision = ACCEPT_STANDARD;
         c.decisionReason = "Within every automatic acceptance limit of " + c.ruleSetVersion + ".";
         c.decidedBy = RULES_ACTOR;
@@ -856,6 +908,13 @@ public class UnderwritingService {
             default -> throw new IllegalArgumentException(app.getRef() + " cannot be issued: underwriting case "
                     + c.ref + " is awaiting a decision.");
         }
+        // NS-16: on a manual-review plan only an underwriter's decision issues, so an application the rules accepted
+        // before the approach was enforced must be reopened and decided; it is refused here, never rewritten.
+        if (RULES_ACTOR.equals(c.decidedBy) && manualReview(c, app)) {
+            throw new IllegalArgumentException(app.getRef() + " cannot be issued: " + c.product + " is set to manual"
+                    + " review, but case " + c.ref + " was accepted by the rules. An underwriter must reopen the case"
+                    + " and decide it.");
+        }
         if (!ACCEPT_WITH_TERMS.equals(c.decision)) {
             return new Terms(c.ref, null, null);
         }
@@ -992,7 +1051,7 @@ public class UnderwritingService {
                     : new ArrayList<>(List.of(c.referralReasons.split("\n")));
             reasons.removeIf(r -> r.startsWith("Screening: "));
             c.referralReasons = reasons.isEmpty() ? null : String.join("\n", reasons);
-            if (reasons.isEmpty() && c.decision == null && outstanding(c.ref) == 0) {
+            if (reasons.isEmpty() && c.decision == null && outstanding(c.ref) == 0 && !manualReview(c, app)) {
                 c.status = ACCEPTED;
                 decideByRules(c, now);
                 app.setStatus(applicationStatusWhenCleared(app));
@@ -1855,7 +1914,8 @@ public class UnderwritingService {
                 authority.covers(c.aggregateExposure), c.occupation, c.decisionValidUntil, expired(c),
                 c.screeningStatus, c.screeningDetail, c.screeningResolvedBy, c.screeningResolvedAt,
                 authority.maxLoadingPercent(),
-                authority.decisionTypes() == null ? null : List.copyOf(new java.util.TreeSet<>(authority.decisionTypes())));
+                authority.decisionTypes() == null ? null : List.copyOf(new java.util.TreeSet<>(authority.decisionTypes())),
+                c.approach == null ? APPROACH_RULES : c.approach, c.configRef);
     }
 
     private UnderwritingViews.RuleSetView ruleView(RuleSet r) {

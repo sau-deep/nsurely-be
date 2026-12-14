@@ -65,7 +65,7 @@ class IndividualLifecycleE2ETest {
 
         // Application on that quote, with answers and the declaration; the rules accept it.
         String application = perform(post("/portfolio/applications"), "{\"customerRef\":\"" + customer
-                        + "\",\"product\":\"Term Life\",\"quoteRef\":\"" + quote + "\",\"declarationAccepted\":true,"
+                        + "\",\"product\":\"Term Life\",\"quoteRef\":\"" + quote + "\",\"quoteVersion\":1,\"declarationAccepted\":true,"
                         + "\"disclosures\":{\"TOBACCO\":\"NO\",\"TREATMENT\":\"NO\"}}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("Ready to issue"))

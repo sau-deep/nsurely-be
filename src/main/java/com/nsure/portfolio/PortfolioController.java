@@ -393,6 +393,18 @@ public class PortfolioController {
         return portfolio.acceptQuote(ref, body);
     }
 
+    /**
+     * NS-16/17/18: read-only cover reconciliation. Plans, quotes, policies, covered lives, claim reserves and
+     * underwriting routes that disagree, each with who acts on it. Nothing is changed.
+     */
+    @GetMapping("/reconciliation/cover")
+    public CoverReconciliation.Report coverReconciliation() {
+        return coverReconciliation.report();
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private CoverReconciliation coverReconciliation;
+
     /** Price it again from the current facts and rates: the next version, showing what changed. */
     @PostMapping("/quotes/{ref}/requote")
     public PortfolioViews.QuoteRecordView requote(@PathVariable String ref) {
