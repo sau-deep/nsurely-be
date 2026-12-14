@@ -89,13 +89,13 @@ public class GroupLifeService {
      * never on approval; the current policy year keeps its rates until then. Off only for legacy tests.
      */
     @org.springframework.beans.factory.annotation.Value("${nsure.group.renewal.on-anniversary:true}")
-    boolean renewOnAnniversary = true;
+    private boolean renewOnAnniversary = true;
     /** NS-28: a rate change of at least this size (up or down, percent) also needs an actuary's sign-off. */
     @org.springframework.beans.factory.annotation.Value("${nsure.group.renewal.actuarial-threshold-percent:25}")
-    BigDecimal actuarialThreshold = BigDecimal.valueOf(25);
+    private BigDecimal actuarialThreshold = BigDecimal.valueOf(25);
     /** NS-28: the largest rate change a renewal request may carry, either way (a cut cannot reach 100%). */
     @org.springframework.beans.factory.annotation.Value("${nsure.group.renewal.max-rate-change-percent:90}")
-    BigDecimal maxRateChange = BigDecimal.valueOf(90);
+    private BigDecimal maxRateChange = BigDecimal.valueOf(90);
 
     static final String AWAITING_ACTUARIAL = "AWAITING_ACTUARIAL";
     static final String SCHEDULED = "SCHEDULED";
@@ -431,9 +431,10 @@ public class GroupLifeService {
         List<String> notes = new ArrayList<>();
         if ("RENEWAL".equals(type)) {
             impact.put("nextRenewalDate", s.getRenewalDate().plusYears(1));
-            impact.put("rateChangePercent", rateChangePercent == null ? BigDecimal.ZERO : rateChangePercent);
+            BigDecimal change = rateChangePercent == null ? BigDecimal.ZERO : rateChangePercent;
+            impact.put("rateChangePercent", change);
             impact.put("comparison", lifecycle.renewalComparison(s, rateChangePercent));
-            boolean actuarial = materialRateChange(rateChangePercent);
+            boolean actuarial = materialRateChange(change);
             impact.put("actuarialSignOffRequired", actuarial);
             impact.put("actuarialThresholdPercent", actuarialThreshold);
             if (renewOnAnniversary) {
@@ -441,7 +442,7 @@ public class GroupLifeService {
                         + " keeps its rates until then.");
             }
             if (actuarial) {
-                notes.add("A rate change of " + rateChangePercent.stripTrailingZeros().toPlainString() + "% is at or"
+                notes.add("A rate change of " + change.stripTrailingZeros().toPlainString() + "% is at or"
                         + " beyond " + actuarialThreshold.stripTrailingZeros().toPlainString() + "%: an actuary must sign"
                         + " it off after approval.");
             }

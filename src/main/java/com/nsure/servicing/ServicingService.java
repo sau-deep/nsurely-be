@@ -121,20 +121,20 @@ public class ServicingService {
 
     /** NS-31: a confirmation must name a stored, unexpired preview of the same request on the same policy revision. */
     @org.springframework.beans.factory.annotation.Value("${nsure.servicing.endorsement.preview-required:true}")
-    boolean previewRequired = true;
+    private boolean previewRequired = true;
     @org.springframework.beans.factory.annotation.Value("${nsure.servicing.endorsement.preview-minutes:30}")
-    int previewMinutes = 30;
+    private int previewMinutes = 30;
     /**
      * NS-30: a change of cover or plan is never applied on the requester's word alone, and a cover increase accepted by
      * underwriting is then approved by a second, different person.
      */
     @org.springframework.beans.factory.annotation.Value("${nsure.servicing.endorsement.independent-approval:true}")
-    boolean independentApproval = true;
+    private boolean independentApproval = true;
     /** NS-29: bounds for a custom sum assured where the product's servicing rule sets none. */
     @org.springframework.beans.factory.annotation.Value("${nsure.servicing.custom-cover.default-min:1000}")
-    BigDecimal defaultCustomMin = BigDecimal.valueOf(1000);
+    private BigDecimal defaultCustomMin = BigDecimal.valueOf(1000);
     @org.springframework.beans.factory.annotation.Value("${nsure.servicing.custom-cover.default-max-multiple:10}")
-    BigDecimal defaultCustomMaxMultiple = BigDecimal.TEN;
+    private BigDecimal defaultCustomMaxMultiple = BigDecimal.TEN;
 
     public ServicingService(EntityManager em, PlatformSecurityContext security, Outbox outbox,
             ReferenceNumbers numbers, EvidenceChain audit, WorkflowHistory history, PolicyWorkflow workflow,
@@ -2412,12 +2412,21 @@ public class ServicingService {
      * product's first term option), capped at the cessation age, priced on the plan's rates at the ages on the renewal
      * date with the underwriting loading kept. Nothing is changed.
      */
+    /** The first whole number in a configured term list such as "10, 15, 20"; null when it is not one. */
+    private static Integer firstTermOption(String options) {
+        try {
+            return Integer.valueOf(options.split(",")[0].trim());
+        } catch (NumberFormatException badConfig) {
+            return null;
+        }
+    }
+
     RenewalTerms renewalTerms(InsurancePolicy policy, LocalDate termEnd) {
         ServicingRule rule = servicingRule(policy.getProduct());
         LocalDate on = termEnd.plusDays(1);
         Integer term = policy.getTermYears();
         if (term == null && rule.termOptions != null && !rule.termOptions.isBlank()) {
-            term = Integer.valueOf(rule.termOptions.split(",")[0].trim());
+            term = firstTermOption(rule.termOptions);
         }
         if (term == null || term <= 0) {
             return new RenewalTerms(0, null, policy.getPremium(), null, null, "No term is configured for "

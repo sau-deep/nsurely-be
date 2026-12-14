@@ -108,7 +108,7 @@ public class DueWorkRunner {
         for (String ref : renewals.dueApprovals(today)) {
             item(RENEWAL_APPLY + ":" + ref, RENEWAL_APPLY, ref, today, tally, () -> {
                 PolicyRenewalService.Outcome o = renewals.apply(ref, actor);
-                return new Result(o.applied() || o.message().contains("nothing to do"), o.message());
+                return new Result(o.settled(), o.message());
             });
         }
         for (Object[] candidate : renewals.candidates(today)) {
@@ -142,8 +142,12 @@ public class DueWorkRunner {
         final List<String> refs = new ArrayList<>();
     }
 
+    /** What one item did in its transaction: its new status and the work's message. */
+    private record Ran(String status, String message) {
+    }
+
     private void item(String key, String action, String subject, LocalDate today, Tally tally, Work work) {
-        String outcome;
+        Ran outcome;
         try {
             outcome = own.execute(status -> {
                 DueWork row = em.createQuery("select w from DueWork w where w.actionKey = :key", DueWork.class)
@@ -177,7 +181,7 @@ public class DueWorkRunner {
                 row.nextAttemptAt = null;
                 row.node = node;
                 row.updatedAt = LocalDateTime.now();
-                return row.status + " " + result.message();
+                return new Ran(row.status, result.message());
             });
         } catch (RuntimeException failure) {
             if (duplicate(failure)) {
@@ -191,12 +195,12 @@ public class DueWorkRunner {
         }
         if (outcome == null) {
             tally.skipped++;
-        } else if (outcome.startsWith(DONE)) {
+        } else if (DONE.equals(outcome.status())) {
             tally.done++;
             tally.refs.add(subject);
         } else {
             tally.failed++;
-            tally.refs.add(subject + ": " + outcome.substring(EXCEPTION.length() + 1));
+            tally.refs.add(subject + ": " + outcome.message());
         }
     }
 

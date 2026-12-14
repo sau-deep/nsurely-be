@@ -82,17 +82,19 @@ public class PolicyRenewalService {
     /** {policyRef, termEnd} of in-force policies whose term ends within their product's renewal lead time. */
     @Transactional(readOnly = true)
     public List<Object[]> candidates(LocalDate today) {
+        // One query: a policy whose current term already has a renewal record is left out by the database, and each
+        // product's lead time is looked up once.
+        java.util.Map<String, Integer> leadDays = new java.util.HashMap<>();
         return em.createQuery("select p.ref, p.coverEndDate, p.product from InsurancePolicy p"
                         + " where p.coverEndDate is not null and p.coverEndDate >= :today and p.status in :live"
+                        + " and not exists (select r.id from PolicyRenewal r where r.policyRef = p.ref"
+                        + " and r.termEnd = p.coverEndDate)"
                         + " order by p.coverEndDate, p.ref", Object[].class)
                 .setParameter("today", today).setParameter("live", PolicyWorkflow.IN_FORCE).getResultList().stream()
                 .filter(row -> {
-                    int lead = servicing.renewalLeadDays((String) row[2]);
+                    int lead = leadDays.computeIfAbsent((String) row[2], servicing::renewalLeadDays);
                     return lead >= 0 && !((LocalDate) row[1]).isAfter(today.plusDays(lead));
                 })
-                .filter(row -> em.createQuery("select count(r) from PolicyRenewal r where r.policyRef = :ref"
-                                + " and r.termEnd = :end", Long.class)
-                        .setParameter("ref", row[0]).setParameter("end", row[1]).getSingleResult() == 0)
                 .map(row -> new Object[] {row[0], row[1]})
                 .toList();
     }
@@ -250,8 +252,11 @@ public class PolicyRenewalService {
                 .setParameter("s", APPROVED).setParameter("today", today).getResultList();
     }
 
-    /** What applying a renewal did: applied, or refused for a reason a person must look at (nothing changed). */
-    public record Outcome(boolean applied, String message) {
+    /**
+     * What applying a renewal did. {@code settled} means the run has nothing left to do for it: applied now, or no
+     * longer an approved renewal (applied or closed earlier). Otherwise a person must look at it (nothing changed).
+     */
+    public record Outcome(boolean applied, boolean settled, String message) {
     }
 
     /**
@@ -266,16 +271,16 @@ public class PolicyRenewalService {
         em.lock(policy, LockModeType.PESSIMISTIC_WRITE);
         em.refresh(r, LockModeType.PESSIMISTIC_WRITE);
         if (!APPROVED.equals(r.status)) {
-            return new Outcome(false, ref + " is " + label(r.status) + "; nothing to do");
+            return new Outcome(false, true, ref + " is " + label(r.status) + "; nothing to do");
         }
         if (r.effectiveDate.isAfter(BusinessTime.today())) {
-            return new Outcome(false, ref + " is not due until " + r.effectiveDate);
+            return new Outcome(false, false, ref + " is not due until " + r.effectiveDate);
         }
         if (r.consentGivenAt == null || r.consentExpiresOn == null || r.consentExpiresOn.isBefore(r.effectiveDate)) {
             r.status = CONSENT_EXPIRED;
             r.outcomeNote = "Not renewed: the policyholder's consent " + (r.consentExpiresOn == null ? "is missing"
                     : "expired on " + r.consentExpiresOn) + ", before the renewal date of " + r.effectiveDate + ".";
-            return new Outcome(false, r.outcomeNote);
+            return new Outcome(false, false, r.outcomeNote);
         }
         if (!PolicyWorkflow.IN_FORCE.contains(policy.getStatus()) || !r.termEnd.equals(policy.getCoverEndDate())) {
             throw new ConflictException(ref + ": " + policy.getRef() + " is " + policy.getStatus() + " with cover to "
@@ -313,7 +318,7 @@ public class PolicyRenewalService {
         data.put("premium", r.proposedPremium);
         outbox.publish(Events.POLICY_RENEWED, policy.getRef(), data, actor);
         audit.record(actor, "Renewal applied", "Policy", policy.getRef(), ref + " from " + r.effectiveDate);
-        return new Outcome(true, ref + " renewed " + policy.getRef() + " to " + r.newCoverEnd);
+        return new Outcome(true, true, ref + " renewed " + policy.getRef() + " to " + r.newCoverEnd);
     }
 
     // ── helpers ─────────────────────────────────────────────────────────────────────────────────────
