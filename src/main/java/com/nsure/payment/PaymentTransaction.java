@@ -6,6 +6,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -24,7 +25,11 @@ import java.util.Set;
  * </pre>
  */
 @Entity
-@Table(name = "payment_transaction")
+// The keys migration 265 creates, declared here too: a confirmation key is unique per policy, and an external
+// reference once per method scope.
+@Table(name = "payment_transaction", uniqueConstraints = {
+        @UniqueConstraint(name = "uk_payment_tx_client_key", columnNames = {"policy_ref", "client_key"}),
+        @UniqueConstraint(name = "uk_payment_tx_external_ref", columnNames = {"reference_scope", "external_reference"})})
 public class PaymentTransaction {
 
     public static final String CREATED = "CREATED";

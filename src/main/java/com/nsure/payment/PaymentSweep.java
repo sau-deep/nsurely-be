@@ -98,12 +98,14 @@ public class PaymentSweep {
                 long delay = retryMinutes << Math.min(tx.getSweepAttempts(), 6);
                 String error = ex.getClass().getSimpleName() + (ex.getMessage() == null ? "" : ": " + ex.getMessage());
                 tx.sweepFailed(error, LocalDateTime.now().plusMinutes(delay), exhausted);
+                // Read after sweepFailed, so the alert names the final count, this pass included.
+                int attempts = tx.getSweepAttempts();
                 if (exhausted) {
                     alerts.raise("PAYMENT_RECONCILIATION", "READ_PAYMENT", "Reconcile transaction " + id
                                     + " on " + tx.getPolicyRef(),
                             "Transaction " + id + " (" + tx.getCurrency() + " " + tx.getAmount() + ", "
                                     + tx.getPaymentMethod() + ") could not be verified with " + tx.getProvider()
-                                    + " after " + tx.getSweepAttempts() + " attempts: " + error + ". No receipt was"
+                                    + " after " + attempts + " attempts: " + error + ". No receipt was"
                                     + " written. Check it with the provider, then apply or refund it.",
                             "reconcile:" + id, "system");
                 }

@@ -393,6 +393,9 @@ class PremiumCollectionApiTest {
                 String.class, id)).isEqualTo("EXCEPTION");
         assertThat(jdbc.queryForObject("select count(*) from staff_alert where dedup_key = ?", Long.class,
                 "reconcile:" + id)).isEqualTo(1);
+        // The alert names the final attempt count, the last pass included.
+        assertThat(jdbc.queryForObject("select body from staff_alert where dedup_key = ?", String.class,
+                "reconcile:" + id)).contains("after 3 attempts");
         // Never settled by the passage of time, never retried again, and no receipt.
         sweep.sweep(LocalDateTime.now());
         assertThat(jdbc.queryForObject("select sweep_attempts from payment_transaction where id = ?",
