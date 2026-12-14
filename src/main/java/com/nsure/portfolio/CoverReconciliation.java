@@ -100,10 +100,16 @@ public class CoverReconciliation {
         }
     }
 
-    /** Issued policies whose snapshot disagrees with its covered life or with the accepted quote. */
+    /**
+     * Issued policies still in force (or awaiting their first premium) whose snapshot disagrees with its covered life
+     * or with the accepted quote. An ended contract (expired, cancelled, lapsed, claimed, terminated) cannot be
+     * corrected by endorsement, so it is not listed.
+     */
     private void policies(List<Item> items) {
-        for (InsurancePolicy policy : em.createQuery("select p from InsurancePolicy p order by p.id",
-                InsurancePolicy.class).getResultList()) {
+        java.util.Set<String> open = new java.util.HashSet<>(PolicyWorkflow.IN_FORCE);
+        open.add(PolicyWorkflow.PENDING_PAYMENT);
+        for (InsurancePolicy policy : em.createQuery("select p from InsurancePolicy p where p.status in :open"
+                + " order by p.id", InsurancePolicy.class).setParameter("open", open).getResultList()) {
             BigDecimal[] mismatch = claims.mainLifeMismatch(policy);
             if (mismatch != null) {
                 items.add(new Item(POLICY_LIFE, policy.getRef(), policy.getQuoteRef(), policy.getProduct(),

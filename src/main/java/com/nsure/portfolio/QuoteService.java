@@ -553,18 +553,25 @@ public class QuoteService {
             return;
         }
         BigDecimal plan = Money.of(tier.getCoverAmount());
+        String rateVersion = offer.price().get().rateTableVersion();
         for (RateTableService.PricedLife line : offer.lines()) {
             if (line.relationship() != null && line.relationship().isSelfRelationship()) {
-                if (line.coverAmount() != null && line.coverAmount().compareTo(plan) != 0) {
+                if (line.coverAmount() == null) {
+                    break;
+                }
+                if (line.coverAmount().compareTo(plan) != 0) {
                     throw new IllegalArgumentException(product + " " + tier.getName() + " is on sale with cover "
                             + com.nsure.common.InsurerCurrency.code() + " " + Money.text(plan) + ", but "
-                            + offer.price().get().rateTableVersion() + " prices the main insured for "
+                            + rateVersion + " prices the main insured for "
                             + com.nsure.common.InsurerCurrency.code() + " " + Money.text(line.coverAmount())
                             + ". It cannot be quoted until the plan's cover and its rates agree.");
                 }
                 return;
             }
         }
+        // Fails closed: a rated offer that prices no main insured (or no cover for them) has no sum assured to agree.
+        throw new IllegalArgumentException(product + " " + tier.getName() + " priced on " + rateVersion
+                + " has no cover for the main insured. It cannot be quoted until its rates price the main insured.");
     }
 
     /**
@@ -588,6 +595,13 @@ public class QuoteService {
                 return;
             }
         }
+        // Fails closed: a rate-table quote whose stored lives price no main insured is not issued. A flat-priced quote
+        // stores no per-life lines; its sum assured is the plan's cover.
+        if (Quote.RATE_TABLE.equals(quote.getPricingMethod())) {
+            throw new IllegalArgumentException(quote.getRef() + " v" + quote.getVersionNo() + " prices no main insured,"
+                    + " so its cover cannot be checked against its sum assured. It cannot be issued: re-quote it and"
+                    + " record the applicant's acceptance of the revised offer.");
+        }
     }
 
     /**
@@ -601,7 +615,7 @@ public class QuoteService {
                     + ref + ".");
         }
         Quote latest = latest(ref);
-        if (version != null && version != latest.getVersionNo()) {
+        if (version != null && version.intValue() != latest.getVersionNo()) {
             throw new ConflictException(ref + " version " + version + " was replaced by version "
                     + latest.getVersionNo() + ". Review the revised offer with the applicant before submitting.");
         }

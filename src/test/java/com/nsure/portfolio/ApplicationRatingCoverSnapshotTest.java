@@ -279,6 +279,35 @@ class ApplicationRatingCoverSnapshotTest {
                     .setParameter("ref", claim).getSingleResult();
             financials.reserve(row, new BigDecimal("50000"), "Test", "admin");
         })).isInstanceOf(IllegalStateException.class).hasMessageContaining("more than its cover");
+
+        // Review (PR #12): the report lists contracts still in force; an ended one cannot be endorsed, so it drops out.
+        jdbc.update("update ins_policy set status = 'Cancelled' where record_ref = ?", policy);
+        mockMvc.perform(get("/portfolio/reconciliation/cover").with(signedIn("admin", "password")))
+                .andExpect(jsonPath("$.items[?(@.kind == 'POLICY_LIFE_COVER')].ref").value(not(hasItem(policy))));
+    }
+
+    @Test
+    void ns18_aRateTableQuoteThatPricesNoMainInsuredIsNotIssued() throws Exception {
+        // Review (PR #12): the issue check fails closed. A stored rate-table quote whose lives lost the main insured
+        // has no cover to compare with its sum assured, so it is refused rather than issued unchecked.
+        String customer = customer("Boitumelo Trace", 33);
+        String quoted = mockMvc.perform(json(post("/portfolio/quotes"), "admin", "{\"customerRef\":\"" + customer
+                        + "\",\"product\":\"Family Funeral\",\"tier\":\"Bronze\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pricingMethod").value("RATE_TABLE"))
+                .andReturn().getResponse().getContentAsString();
+        String quote = JsonPath.read(quoted, "$.ref");
+        String app = JsonPath.read(mockMvc.perform(json(post("/portfolio/applications"), "admin", "{\"customerRef\":\""
+                        + customer + "\",\"product\":\"Family Funeral\",\"tier\":\"Bronze\",\"quoteRef\":\"" + quote
+                        + "\",\"quoteVersion\":1," + DISCLOSED + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("Ready to issue"))
+                .andReturn().getResponse().getContentAsString(), "$.id");
+        jdbc.update("update nb_quote set trace_json = replace(trace_json, '\"relationship\":\"Main Insured\"',"
+                + " '\"relationship\":\"Spouse\"') where record_ref = ?", quote);
+        mockMvc.perform(json(post("/portfolio/policies"), "admin", issue(app)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.message").value(containsString("prices no main insured")));
     }
 
     @Test
