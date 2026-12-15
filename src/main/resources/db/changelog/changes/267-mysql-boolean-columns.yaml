@@ -1,0 +1,14 @@
+databaseChangeLog:
+  # NS-08 deploy fix: on MySQL, Liquibase 4.31 creates "boolean" as a plain TINYINT, which Hibernate's schema check
+  # does not accept for a Boolean field (it wants BIT; Connector/J reports only TINYINT(1) as one). The two servicing-rule
+  # columns added by 266 become BIT(1), keeping their values, nullability and default. Other databases are unchanged.
+  - changeSet:
+      id: 267-mysql-servicing-rule-boolean-columns
+      author: nsure
+      dbms: mysql
+      changes:
+        - sql:
+            sql: >-
+              ALTER TABLE prod_servicing_rule
+              MODIFY renewal_allowed BIT(1) NOT NULL DEFAULT b'0',
+              MODIFY custom_cover_allowed BIT(1) NULL;
