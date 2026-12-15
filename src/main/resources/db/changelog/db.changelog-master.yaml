@@ -593,3 +593,6 @@ databaseChangeLog:
   - include:
       file: changes/266-renewal-endorsement-lifecycle.yaml
       relativeToChangelogFile: true
+  - include:
+      file: changes/267-mysql-boolean-columns.yaml
+      relativeToChangelogFile: true
