@@ -590,3 +590,6 @@ databaseChangeLog:
   - include:
       file: changes/265-premium-collection-confirmation.yaml
       relativeToChangelogFile: true
+  - include:
+      file: changes/266-renewal-endorsement-lifecycle.yaml
+      relativeToChangelogFile: true
