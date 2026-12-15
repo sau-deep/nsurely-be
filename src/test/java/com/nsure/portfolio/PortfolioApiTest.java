@@ -114,7 +114,8 @@ class PortfolioApiTest {
         mockMvc.perform(post("/portfolio/policies/POL-10843/payments")
                         .with(signedIn("admin", "password"))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"method\":\"Bank EFT\"}"))
+                        .header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key())
+                        .content(com.nsure.testsupport.Payments.staff(mockMvc, "POL-10843", "admin")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("Active"));
 

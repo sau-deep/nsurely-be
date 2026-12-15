@@ -124,9 +124,17 @@ public class PortfolioController {
         return portfolio.declarations(ref);
     }
 
+    /** NS-32: {amount, method, periodStart} the customer confirmed, with an Idempotency-Key for this one payment. */
     @PostMapping("/shop/policies/{ref}/pay")
-    public PortfolioViews.ShopView shopPay(@PathVariable String ref, @RequestBody JsonNode body) {
-        return portfolio.shopPay(ref, body);
+    public PortfolioViews.ShopView shopPay(@PathVariable String ref, @RequestBody JsonNode body,
+            @org.springframework.web.bind.annotation.RequestHeader(value = "Idempotency-Key", required = false) String key) {
+        return portfolio.shopPay(ref, body, key);
+    }
+
+    /** NS-32: what paying now would collect: amount, period, paid-to before and after, the advance limit. */
+    @GetMapping("/shop/policies/{ref}/payment-quote")
+    public com.nsure.payment.PremiumCollectionService.PaymentQuote shopPaymentQuote(@PathVariable String ref) {
+        return portfolio.shopPaymentQuote(ref);
     }
 
     @PostMapping("/shop/policies/{ref}/beneficiaries")
@@ -158,9 +166,21 @@ public class PortfolioController {
 
     // ── policy workflow (staff) ───────────────────────────────────────────────────────────────────
 
+    /**
+     * NS-20: {amount, method, reference, periodStart, exceptionRef?, offMandateReason?} confirmed by staff, with an
+     * Idempotency-Key for this one payment; the same key replays the first outcome.
+     */
     @PostMapping("/policies/{ref}/payments")
-    public PortfolioViews.CoverView recordPayment(@PathVariable String ref, @RequestBody(required = false) JsonNode body) {
-        return portfolio.recordPayment(ref, body == null ? com.fasterxml.jackson.databind.node.NullNode.getInstance() : body);
+    public PortfolioViews.CoverView recordPayment(@PathVariable String ref, @RequestBody(required = false) JsonNode body,
+            @org.springframework.web.bind.annotation.RequestHeader(value = "Idempotency-Key", required = false) String key) {
+        return portfolio.recordPayment(ref, body == null ? com.fasterxml.jackson.databind.node.NullNode.getInstance() : body,
+                key);
+    }
+
+    /** NS-20: what recording a premium now would collect, the mandate, the advance limit and any exception. */
+    @GetMapping("/policies/{ref}/payment-quote")
+    public com.nsure.payment.PremiumCollectionService.PaymentQuote paymentQuote(@PathVariable String ref) {
+        return portfolio.paymentQuote(ref);
     }
 
     @PostMapping("/policies/{ref}/cancel")

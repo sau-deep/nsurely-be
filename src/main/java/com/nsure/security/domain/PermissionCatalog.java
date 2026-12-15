@@ -125,6 +125,8 @@ public enum PermissionCatalog {
     READ_FINANCE(null),
     MANAGE_FINANCE(null),
     APPROVE_JOURNAL(null),
+    // NS-20: paying a premium beyond the advance limit, decided by a finance approver for someone else's request.
+    APPROVE_PAYMENT_EXCEPTION(null),
     CLOSE_PERIOD(null),
     // §09-FINANCIAL-PERIOD: authorising a reopen is its own Finance authority, apart from approving journals.
     REOPEN_PERIOD(null),

@@ -634,7 +634,7 @@ class CommunicationApiTest {
                 .andReturn().getResponse().getContentAsString();
         String policy = JsonPath.read(body, "$.requests[0].id");
         declare(username, policy);
-        mockMvc.perform(json(post("/portfolio/shop/policies/" + policy + "/pay"), username, "{\"method\":\"Orange Money\"}"))
+        mockMvc.perform(json(post("/portfolio/shop/policies/" + policy + "/pay"), username, com.nsure.testsupport.Payments.portal(mockMvc, policy, username, "Orange Money")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isOk());
         return policy;
     }

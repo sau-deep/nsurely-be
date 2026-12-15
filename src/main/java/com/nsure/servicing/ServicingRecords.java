@@ -150,6 +150,9 @@ public final class ServicingRecords {
         /** Comma-separated saleable policy terms in years; null when the product has no selected term (section 06). */
         @Column(name = "term_options", length = 60)
         String termOptions;
+        /** NS-20 / NS-32: months before it starts a premium period may be paid; null uses the channel's control. */
+        @Column(name = "max_advance_months")
+        Integer maxAdvanceMonths;
         @Column(name = "updated_by", length = 100)
         String updatedBy;
         @Column(name = "updated_at")

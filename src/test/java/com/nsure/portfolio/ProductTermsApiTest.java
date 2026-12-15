@@ -97,7 +97,7 @@ class ProductTermsApiTest {
 
         // The earlier policies keep v1: paying the first premium sets grace from v1, not from v2.
         String paid = mockMvc.perform(json(post("/portfolio/policies/" + before + "/payments"), "admin",
-                        "{\"method\":\"Card\"}"))
+                        com.nsure.testsupport.Payments.staff(mockMvc, before, "admin", "Card")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         LocalDate due = LocalDate.parse(JsonPath.read(paid, "$.nextPremiumDue"));

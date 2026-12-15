@@ -58,7 +58,7 @@ public class PortfolioService {
     private final DeclarationService declarations;
     private final ProductConfigHistory configHistory;
     /** Lazily resolved: the payment module depends on the portfolio, not the other way round. */
-    private final org.springframework.beans.factory.ObjectProvider<com.nsure.payment.PaymentSettlementService> settlement;
+    private final org.springframework.beans.factory.ObjectProvider<com.nsure.payment.PremiumCollectionService> collection;
     /** IL02: every submitted application is underwritten before it can be issued. */
     private final org.springframework.beans.factory.ObjectProvider<com.nsure.underwriting.UnderwritingService> underwriting;
     /** Customer sign-up codes: per request, expiring, attempt-limited; the fixed demo code only in dev/demo. */
@@ -103,7 +103,7 @@ public class PortfolioService {
             WorkflowHistory history,
             PolicyAttributes policyAttributes,
             ReferenceNumbers references,
-            org.springframework.beans.factory.ObjectProvider<com.nsure.payment.PaymentSettlementService> settlement,
+            org.springframework.beans.factory.ObjectProvider<com.nsure.payment.PremiumCollectionService> collection,
             DeclarationService declarations, ClaimFinancials claimFinancials, QuoteService quotes,
             com.fasterxml.jackson.databind.ObjectMapper mapper, com.nsure.integration.Outbox outbox,
             ApplicationCapture capture, ProductConfigHistory configHistory,
@@ -121,7 +121,7 @@ public class PortfolioService {
         this.claimFinancials = claimFinancials;
         this.references = references;
         this.declarations = declarations;
-        this.settlement = settlement;
+        this.collection = collection;
         this.em = em;
         this.security = security;
         this.users = users;
@@ -1509,21 +1509,41 @@ public class PortfolioService {
 
     // ── policy workflow ───────────────────────────────────────────────────────────────────────────
 
-    /** Staff record a premium: a Pending Payment policy goes Active; an Active one is paid a period ahead. */
+    /**
+     * Staff record a premium they received (NS-20): a Pending Payment policy goes Active; an Active one is paid its
+     * next period. Only a confirmed command collects: {amount, method, reference, periodStart, exceptionRef?,
+     * offMandateReason?} with an Idempotency-Key, checked by {@link com.nsure.payment.PremiumCollectionService}.
+     */
     @Transactional(noRollbackFor = IllegalArgumentException.class)
-    public PortfolioViews.CoverView recordPayment(String ref, JsonNode body) {
+    public PortfolioViews.CoverView recordPayment(String ref, JsonNode body, String idempotencyKey) {
         AppUser staff = security.authenticatedUser();
         staff.validateHasPermissionTo("UPDATE_POLICY");
         InsurancePolicy policy = one(InsurancePolicy.class, ref, "Policy");
         com.nsure.common.ExpectedVersion.check("Policy " + ref, policy.getRowVersion());
         requireEddClear(customerOf(policy));
         // A premium staff collected offline: the MANUAL rail, through the same settlement path as every payment.
-        com.nsure.payment.PaymentSettlementService.PaymentInitiation result = settlement.getObject()
-                .initiate(ref, defaultText(body, "method", "Bank EFT"), staff.getUsername(), true);
-        if (com.nsure.payment.PaymentTransaction.FAILED.equals(result.status())) {
-            throw new IllegalArgumentException(result.failureReason());
+        com.nsure.payment.PaymentTransaction tx = collection.getObject().collect(ref,
+                com.nsure.payment.PremiumCollectionService.STAFF, idempotencyKey, body, staff.getUsername());
+        if (com.nsure.payment.PaymentTransaction.FAILED.equals(tx.getStatus())) {
+            throw new IllegalArgumentException(tx.getFailureReason());
         }
         return cover(one(InsurancePolicy.class, ref, "Policy"));
+    }
+
+    /** NS-20: what recording a premium on this policy now would collect, for staff to confirm. */
+    @Transactional(readOnly = true)
+    public com.nsure.payment.PremiumCollectionService.PaymentQuote paymentQuote(String ref) {
+        security.authenticatedUser().validateHasPermissionTo("UPDATE_POLICY");
+        return collection.getObject().quote(one(InsurancePolicy.class, ref, "Policy").getRef(),
+                com.nsure.payment.PremiumCollectionService.STAFF);
+    }
+
+    /** NS-32: what paying the customer's own policy now would collect, for them to confirm. */
+    @Transactional(readOnly = true)
+    public com.nsure.payment.PremiumCollectionService.PaymentQuote shopPaymentQuote(String ref) {
+        CustomerAccount account = customerForLogin();
+        return collection.getObject().quote(ownPolicy(account, ref).getRef(),
+                com.nsure.payment.PremiumCollectionService.PORTAL);
     }
 
     @Transactional(noRollbackFor = IllegalArgumentException.class)
@@ -1593,16 +1613,17 @@ public class PortfolioService {
 
     /** The customer pays the first premium of their own policy (or the next one of an active policy). */
     @Transactional(noRollbackFor = IllegalArgumentException.class)
-    public PortfolioViews.ShopView shopPay(String ref, JsonNode body) {
+    public PortfolioViews.ShopView shopPay(String ref, JsonNode body, String idempotencyKey) {
         CustomerAccount account = checkoutAllowed(ref);
-        com.nsure.payment.PaymentSettlementService.PaymentInitiation result = settlement.getObject()
-                .initiate(ref, text(body, "method"), account.getLoginUsername());
-        if ("REDIRECT".equals(result.mode())) {
+        // NS-32: {amount, method, periodStart} confirmed by the customer, with an Idempotency-Key; capped in advance.
+        com.nsure.payment.PaymentTransaction tx = collection.getObject().collect(ref,
+                com.nsure.payment.PremiumCollectionService.PORTAL, idempotencyKey, body, account.getLoginUsername());
+        if (tx.getRedirectUrl() != null && com.nsure.payment.PaymentTransaction.REDIRECTED.equals(tx.getStatus())) {
             throw new com.nsure.common.exception.ConflictException("Card payments continue on the secure checkout "
                     + "page: start them with POST /checkout/" + ref + "/pay.");
         }
-        if (com.nsure.payment.PaymentTransaction.FAILED.equals(result.status())) {
-            throw new IllegalArgumentException(result.failureReason());
+        if (com.nsure.payment.PaymentTransaction.FAILED.equals(tx.getStatus())) {
+            throw new IllegalArgumentException(tx.getFailureReason());
         }
         return shopFor(account);
     }

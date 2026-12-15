@@ -15,7 +15,10 @@ public enum ControlKey {
     POLICY_PAYMENT_WINDOW_HOURS("policy.payment_window_hours", "DURATION"),
     DECLARATION_OTP_MAX_ATTEMPTS("declaration.otp_max_attempts", "THRESHOLD"),
     DECLARATION_OTP_LOCK_MINUTES("declaration.otp_lock_minutes", "DURATION"),
-    PAYMENT_SETTLEMENT_TAMPER_CHECK("payment.settlement_tamper_check", "TOGGLE");
+    PAYMENT_SETTLEMENT_TAMPER_CHECK("payment.settlement_tamper_check", "TOGGLE"),
+    // NS-20 / NS-32: how many months before it starts a premium period may be paid, per channel.
+    PAYMENT_ADVANCE_MONTHS_STAFF("payment.advance_months_staff", "THRESHOLD"),
+    PAYMENT_ADVANCE_MONTHS_PORTAL("payment.advance_months_portal", "THRESHOLD");
 
     private final String key;
     private final String type;

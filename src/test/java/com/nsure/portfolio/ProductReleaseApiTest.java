@@ -296,7 +296,7 @@ class ProductReleaseApiTest {
                         "{\"customerRef\":\"" + customer + "\",\"product\":\"Whole of Life\",\"amount\":100000,\"premium\":90}"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         String policy = JsonPath.read(body, "$.id");
-        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", "{\"method\":\"Bank EFT\"}"))
+        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", com.nsure.testsupport.Payments.staff(mockMvc, policy, "admin", "Bank EFT")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isOk());
         String path = "/portfolio/products/{p}/versions";
         mockMvc.perform(json(post(path, "Whole of Life"), "configurator",

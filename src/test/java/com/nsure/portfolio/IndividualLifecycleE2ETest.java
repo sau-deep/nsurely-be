@@ -88,7 +88,8 @@ class IndividualLifecycleE2ETest {
         assertThat(events("PolicyIssued", policy)).isZero();
 
         // First premium: cover starts, a receipt and a balanced journal follow, then the schedule and the message.
-        perform(post("/portfolio/policies/" + policy + "/payments"), "{\"method\":\"Bank EFT\"}")
+        perform(post("/portfolio/policies/" + policy + "/payments").header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()),
+                com.nsure.testsupport.Payments.staff(mockMvc, policy, "admin", "Bank EFT"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("Active"))
                 .andExpect(jsonPath("$.coverStartDate").value(LocalDate.now().toString()));
@@ -123,7 +124,8 @@ class IndividualLifecycleE2ETest {
         tx.execute(s -> policies.lapseOverdue());
         assertThat(statusOf(policy)).isEqualTo(PolicyWorkflow.ACTIVE_NO_COVER);
         assertThat(events("CoverLapsed", policy)).isEqualTo(1);
-        perform(post("/portfolio/policies/" + policy + "/payments"), "{\"method\":\"Orange Money\"}")
+        perform(post("/portfolio/policies/" + policy + "/payments").header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()),
+                com.nsure.testsupport.Payments.staff(mockMvc, policy, "admin", "Orange Money"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("Active"))
                 .andExpect(jsonPath("$.coverStartDate").value(start.toString()));

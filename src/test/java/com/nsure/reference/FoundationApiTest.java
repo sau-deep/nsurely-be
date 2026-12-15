@@ -61,7 +61,7 @@ class FoundationApiTest {
         // Actuary holds controls.read (READ_CONTROL) in the spec grant matrix.
         mockMvc.perform(get("/admin/controls").with(com.nsure.testsupport.SignIn.signedIn("actuary", "password")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(11))
+                .andExpect(jsonPath("$.length()").value(13))
                 .andExpect(jsonPath("$[?(@.key == 'claim.stp_ceiling')].numericValue").value(5000.00))
                 .andExpect(jsonPath("$[?(@.key == 'claim.four_eyes')].enabled").value(true))
                 .andExpect(jsonPath("$[?(@.key == 'claim.four_eyes')].failMode").value("CLOSED"));

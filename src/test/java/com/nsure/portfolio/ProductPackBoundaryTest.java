@@ -105,7 +105,7 @@ class ProductPackBoundaryTest {
         String policy = JsonPath.read(mockMvc.perform(json(post("/portfolio/policies"), "admin", "{\"customerRef\":\""
                         + customer + "\",\"product\":\"Term Life\",\"tier\":\"Bronze\"}"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.id");
-        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", "{\"method\":\"Bank EFT\"}"))
+        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", com.nsure.testsupport.Payments.staff(mockMvc, policy, "admin", "Bank EFT")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isOk());
         LocalDate start = LocalDate.now().minusDays(waiting);
         jdbc.update("update ins_policy set cover_start_date = ?, next_premium_due = ?, grace_period_end = ? where record_ref = ?",

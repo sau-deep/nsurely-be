@@ -118,14 +118,15 @@ class PolicyWorkflowApiTest {
                 .andExpect(jsonPath("$.requests[0].id").value(policy));
 
         // Spec 01 BR-5: no payment before the OTP-verified declaration.
-        mockMvc.perform(json(post("/portfolio/shop/policies/" + policy + "/pay"), "kefilwe", "{\"method\":\"Orange Money\"}"))
+        mockMvc.perform(json(post("/portfolio/shop/policies/" + policy + "/pay"), "kefilwe", com.nsure.testsupport.Payments.portal(mockMvc, policy, "kefilwe", "Orange Money")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.message").value(
                         "Complete the declaration and consent step before paying for " + policy + "."));
         declare("kefilwe", policy);
-        mockMvc.perform(json(post("/portfolio/shop/policies/" + policy + "/pay"), "kefilwe", "{\"method\":\"Cash\"}"))
-                .andExpect(status().isUnprocessableEntity());
-        mockMvc.perform(json(post("/portfolio/shop/policies/" + policy + "/pay"), "kefilwe", "{\"method\":\"Orange Money\"}"))
+        mockMvc.perform(json(post("/portfolio/shop/policies/" + policy + "/pay"), "kefilwe", com.nsure.testsupport.Payments.portal(mockMvc, policy, "kefilwe", "Cash")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("method"));
+        mockMvc.perform(json(post("/portfolio/shop/policies/" + policy + "/pay"), "kefilwe", com.nsure.testsupport.Payments.portal(mockMvc, policy, "kefilwe", "Orange Money")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.policies[0].id").value(policy))
                 .andExpect(jsonPath("$.policies[0].status").value("Active"))
@@ -137,14 +138,14 @@ class PolicyWorkflowApiTest {
                 .andExpect(jsonPath("$.customer.policies").value(1));
 
         // A premium on an Active policy pays the next period.
-        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", "{\"method\":\"Bank EFT\"}"))
+        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", com.nsure.testsupport.Payments.staff(mockMvc, policy, "admin", "Bank EFT")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("Active"))
                 .andExpect(jsonPath("$.nextPremiumDue").value(LocalDate.now().plusMonths(2).toString()));
         // Staff without the policy function cannot; another customer cannot see it at all.
-        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "onboarding", "{\"method\":\"Card\"}"))
+        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "onboarding", com.nsure.testsupport.Payments.staff(mockMvc, policy, "onboarding", "Card")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isForbidden());
-        mockMvc.perform(json(post("/portfolio/shop/policies/" + policy + "/pay"), "customer", "{\"method\":\"Card\"}"))
+        mockMvc.perform(json(post("/portfolio/shop/policies/" + policy + "/pay"), "customer", com.nsure.testsupport.Payments.portal(mockMvc, policy, "customer", "Card")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isNotFound());
 
         mockMvc.perform(get("/portfolio/history/policy/" + policy).with(signedIn("admin", "password")))
@@ -176,7 +177,7 @@ class PolicyWorkflowApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("Cancelled"))
                 .andExpect(jsonPath("$.reviewNote").value("Customer asked to cancel"));
-        mockMvc.perform(json(post("/portfolio/shop/policies/" + cancelled + "/pay"), "gaone", "{\"method\":\"Card\"}"))
+        mockMvc.perform(json(post("/portfolio/shop/policies/" + cancelled + "/pay"), "gaone", com.nsure.testsupport.Payments.portal(mockMvc, cancelled, "gaone", "Card")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.message").value(
                         "Policy " + cancelled + " is Cancelled and can no longer be paid. Please buy a new policy."));
@@ -188,7 +189,7 @@ class PolicyWorkflowApiTest {
                 .setParameter("past", LocalDateTime.now().minusMinutes(1))
                 .setParameter("ref", expired)
                 .executeUpdate());
-        mockMvc.perform(json(post("/portfolio/shop/policies/" + expired + "/pay"), "gaone", "{\"method\":\"Card\"}"))
+        mockMvc.perform(json(post("/portfolio/shop/policies/" + expired + "/pay"), "gaone", com.nsure.testsupport.Payments.portal(mockMvc, expired, "gaone", "Card")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isUnprocessableEntity());
         mockMvc.perform(get("/portfolio/shop").with(signedIn("gaone", "password1")))
                 .andExpect(jsonPath("$.requests[?(@.id == '" + expired + "')].status").value("Expired"));
@@ -196,7 +197,7 @@ class PolicyWorkflowApiTest {
         // Lapse: Active, grace period over, nothing paid.
         String lapsing = buy("gaone", "{\"product\":\"Term Life\",\"tier\":\"Silver\"}");
         declare("gaone", lapsing);
-        mockMvc.perform(json(post("/portfolio/shop/policies/" + lapsing + "/pay"), "gaone", "{\"method\":\"Card\"}"))
+        mockMvc.perform(json(post("/portfolio/shop/policies/" + lapsing + "/pay"), "gaone", com.nsure.testsupport.Payments.portal(mockMvc, lapsing, "gaone", "Card")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isOk());
         tx.executeWithoutResult(status -> em.createQuery(
                         "update InsurancePolicy p set p.gracePeriodEnd = :past where p.ref = :ref")
@@ -296,7 +297,7 @@ class PolicyWorkflowApiTest {
                 .andExpect(jsonPath("$[?(@.id == '" + app + "')].status").value(org.hamcrest.Matchers.hasItem("Issued")));
 
         // The first premium issues cover through the normal path, which raises PolicyIssued.
-        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", "{\"method\":\"Bank EFT\"}"))
+        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"), "admin", com.nsure.testsupport.Payments.staff(mockMvc, policy, "admin", "Bank EFT")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("Active"));
         Long issuedEvents = tx.execute(s -> em.createQuery("select count(e) from OutboxEvent e where e.eventType = "

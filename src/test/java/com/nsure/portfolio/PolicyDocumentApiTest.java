@@ -336,7 +336,7 @@ class PolicyDocumentApiTest {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         String ref = JsonPath.read(policy, "$.id");
-        mockMvc.perform(json(post("/portfolio/policies/" + ref + "/payments"), "admin", "{\"method\":\"Bank EFT\"}"))
+        mockMvc.perform(json(post("/portfolio/policies/" + ref + "/payments"), "admin", com.nsure.testsupport.Payments.staff(mockMvc, ref, "admin", "Bank EFT")).header(com.nsure.testsupport.Payments.KEY, com.nsure.testsupport.Payments.key()))
                 .andExpect(status().isOk());
         String surname = name.substring(name.indexOf(' ') + 1);
         mockMvc.perform(json(post("/portfolio/policies/" + ref + "/beneficiaries"), "admin",
