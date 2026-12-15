@@ -45,13 +45,15 @@ public class AttemptCounters {
     @Transactional(propagation = Propagation.MANDATORY)
     public AttemptCounter lock(String key, Duration window) {
         LocalDateTime now = LocalDateTime.now();
+        // Create a missing row before locking. On MySQL (InnoDB, REPEATABLE READ) a SELECT ... FOR UPDATE on a row
+        // that does not exist takes a gap lock, and the insert in create()'s own transaction would then wait on this
+        // transaction's gap lock until "Lock wait timeout exceeded". A plain read takes no lock.
+        if (em.find(AttemptCounter.class, key) == null) {
+            create(key, now);
+        }
         AttemptCounter counter = em.find(AttemptCounter.class, key, LockModeType.PESSIMISTIC_WRITE);
         if (counter == null) {
-            create(key, now);
-            counter = em.find(AttemptCounter.class, key, LockModeType.PESSIMISTIC_WRITE);
-            if (counter == null) {
-                throw new IllegalStateException("Attempt counter " + key + " could not be created.");
-            }
+            throw new IllegalStateException("Attempt counter " + key + " could not be created.");
         }
         counter.roll(window, now);
         return counter;
