@@ -285,6 +285,9 @@ class CommissionDistributionControlsApiTest {
         tx.executeWithoutResult(s -> handler.handle(copy));
         assertThat(commissions(policy)).hasSize(1);
 
+        // The top role takes no part in the money flow: it cannot even issue.
+        mockMvc.perform(json(post("/distribution/statements"), "admin", "{\"intermediaryRef\":\"" + agent + "\"}"))
+                .andExpect(status().isForbidden());
         String statement = JsonPath.read(mockMvc.perform(json(post("/distribution/statements"), "finance",
                         "{\"intermediaryRef\":\"" + agent + "\"}"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.ref");
@@ -324,7 +327,7 @@ class CommissionDistributionControlsApiTest {
         assign(policy2, agent2, null).andExpect(status().isOk());
         pay(policy2);
         dispatcher.dispatch();
-        String second = JsonPath.read(mockMvc.perform(json(post("/distribution/statements"), "admin",
+        String second = JsonPath.read(mockMvc.perform(json(post("/distribution/statements"), "distribution",
                         "{\"intermediaryRef\":\"" + agent2 + "\"}"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.ref");
         mockMvc.perform(post("/distribution/statements/" + second + "/approve").with(signedIn("finance", "password")))

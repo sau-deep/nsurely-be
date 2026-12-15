@@ -155,3 +155,43 @@ databaseChangeLog:
               SELECT u.username, 'ALL', 'ALL', 'system', CURRENT_TIMESTAMP FROM app_user u
               WHERE u.username IN ('finance', 'finance2')
                 AND NOT EXISTS (SELECT 1 FROM sec_staff_scope s WHERE LOWER(s.username) = LOWER(u.username));
+  - changeSet:
+      id: 267-commission-issuer-segregated
+      author: nsure
+      comment: >-
+        NS-22 review: the top role takes no part in the commission money flow. Issuing statements moves from Super
+        Admin to a new Commission Officer role, so issuer, approver and payer are three roles as well as three people.
+      changes:
+        - sql:
+            sql: |
+              DELETE FROM app_role_permission
+              WHERE role_id IN (SELECT id FROM app_role WHERE name = 'Super Admin')
+                AND permission_id IN (SELECT id FROM app_permission WHERE code = 'ISSUE_COMMISSION_STATEMENT');
+              INSERT INTO app_role (name, description, disabled, desk_access)
+              SELECT 'Commission Officer', 'Issues commission statements from accrued commission. Cannot approve or pay them.', FALSE, TRUE
+              WHERE NOT EXISTS (SELECT 1 FROM app_role x WHERE x.name = 'Commission Officer');
+              INSERT INTO app_role_permission (role_id, permission_id)
+              SELECT r.id, p.id FROM app_role r JOIN app_permission p
+                ON p.code IN ('READ_DISTRIBUTION', 'ISSUE_COMMISSION_STATEMENT')
+              WHERE r.name = 'Commission Officer'
+                AND NOT EXISTS (SELECT 1 FROM app_role_permission x WHERE x.role_id = r.id AND x.permission_id = p.id);
+  - changeSet:
+      id: 267-commission-officer-demo-user
+      author: nsure
+      context: demo
+      comment: >-
+        NS-22 review: the 'distribution' demo login (disabled by 044) issues statements as Commission Officer, so a demo
+        runs distribution issues, finance approves, finance2 pays.
+      changes:
+        - sql:
+            sql: |
+              INSERT INTO app_user_role (user_id, role_id)
+              SELECT u.id, r.id FROM app_user u JOIN app_role r ON r.name = 'Commission Officer'
+              WHERE u.username = 'distribution'
+                AND NOT EXISTS (SELECT 1 FROM app_user_role x WHERE x.user_id = u.id AND x.role_id = r.id);
+              UPDATE app_user SET enabled = TRUE
+              WHERE username = 'distribution' AND password <> '!demo-only';
+              INSERT INTO sec_staff_scope (username, scope_kind, scope_ref, recorded_by, recorded_at)
+              SELECT u.username, 'ALL', 'ALL', 'system', CURRENT_TIMESTAMP FROM app_user u
+              WHERE u.username = 'distribution'
+                AND NOT EXISTS (SELECT 1 FROM sec_staff_scope s WHERE LOWER(s.username) = LOWER(u.username));

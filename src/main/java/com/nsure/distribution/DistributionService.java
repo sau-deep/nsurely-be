@@ -487,8 +487,13 @@ public class DistributionService {
     }
 
     CommissionStatement lockedStatement(String ref) {
-        CommissionStatement statement = statementByRef(ref);
-        em.lock(statement, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        // Read under the row lock (and refreshed, in case it was already loaded), so concurrent approve/pay calls
+        // on one statement are serialised and each sees the previous outcome.
+        CommissionStatement statement = em.createQuery("select s from CommissionStatement s where s.ref = :ref",
+                        CommissionStatement.class)
+                .setParameter("ref", ref).setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+                .getResultStream().findFirst()
+                .orElseThrow(() -> new NotFoundException("Statement " + ref + " not found"));
         em.refresh(statement);
         return statement;
     }

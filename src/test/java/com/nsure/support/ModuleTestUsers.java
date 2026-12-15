@@ -24,7 +24,8 @@ public final class ModuleTestUsers {
         // Nsure 04 / NS-22: a second finance login, so a statement is issued, approved and paid by three people.
         CODES.put("finance2", List.of("READ_FINANCE", "READ_DISTRIBUTION", "PAY_COMMISSION",
                 "APPROVE_COMMISSION_STATEMENT", "APPROVE_COMMISSION_RULE"));
-        CODES.put("distribution", List.of("READ_DISTRIBUTION", "MANAGE_DISTRIBUTION", "READ_POLICY"));
+        CODES.put("distribution", List.of("READ_DISTRIBUTION", "MANAGE_DISTRIBUTION", "READ_POLICY",
+                "ISSUE_COMMISSION_STATEMENT"));
         CODES.put("reinsurance", List.of("READ_REINSURANCE", "MANAGE_REINSURANCE", "APPROVE_TREATY", "READ_POLICY"));
         CODES.put("service", List.of("READ_SERVICE_CASE", "MANAGE_SERVICE_CASE", "READ_COMMUNICATION",
                 "MANAGE_COMMUNICATION", "READ_CUSTOMER"));

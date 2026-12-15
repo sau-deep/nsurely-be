@@ -94,7 +94,8 @@ body, and the Finance Controller user was disabled.
 **Change**
 
 - Three permissions: `ISSUE_COMMISSION_STATEMENT` (POST /distribution/statements), `APPROVE_COMMISSION_STATEMENT`,
-  and `PAY_COMMISSION`. The last two are segregated (Super Admin does not hold them).
+  and `PAY_COMMISSION`. All three are segregated: Super Admin holds none of them, so the top role takes no part in
+  the commission money flow.
 - The approver is not the issuer; the payer is neither the issuer nor the approver (403).
 - Paying needs `paymentReference` (unique across statements, 409 if reused). Sending the same reference again for
   the same statement returns it unchanged; one `COMMISSION_PAID` event is published.
@@ -119,7 +120,9 @@ body, and the Finance Controller user was disabled.
 - `dist_policy_assignment`: channel_check, channel_note (existing rows null; accrual checks them).
 - `dist_statement.payment_reference`, `dist_payment_batch.payment_reference` (unique, nullable for history).
 - `dist_commission.accrual_key` (unique, null for history).
-- Permissions and the Commission Finance role; demo-context users `finance` and `finance2`.
+- Permissions, the Commission Finance role and the Commission Officer role (READ_DISTRIBUTION,
+  ISSUE_COMMISSION_STATEMENT); demo-context users `distribution` (Commission Officer, issues), `finance` and
+  `finance2` (Commission Finance, approve and pay).
 
 ## Results (2026-12-15)
 

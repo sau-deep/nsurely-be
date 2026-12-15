@@ -102,7 +102,7 @@ class DistributionWorkflowApiTest {
         });
 
         // NS-22: issued by admin, approved by finance, then paid in a batch released by finance2 under a bank reference.
-        String statement = JsonPath.read(mockMvc.perform(json(post("/distribution/statements"), "admin",
+        String statement = JsonPath.read(mockMvc.perform(json(post("/distribution/statements"), "distribution",
                         "{\"intermediaryRef\":\"" + agent + "\"}"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.ref");
         mockMvc.perform(post("/distribution/payment-batches").with(signedIn("finance", "password")))
@@ -157,7 +157,7 @@ class DistributionWorkflowApiTest {
         assertThat(clawbacks).singleElement().satisfies(c -> amount(c.get("amount"), percentOf(premium, "20").negate()));
 
         // The clawback nets a negative statement: it cannot be approved, and is carried onto the next one.
-        String negative = JsonPath.read(mockMvc.perform(json(post("/distribution/statements"), "admin",
+        String negative = JsonPath.read(mockMvc.perform(json(post("/distribution/statements"), "distribution",
                         "{\"intermediaryRef\":\"" + agent + "\"}"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.ref");
         mockMvc.perform(post("/distribution/statements/" + negative + "/approve").with(signedIn("finance", "password")))
@@ -166,7 +166,7 @@ class DistributionWorkflowApiTest {
         assign(next, agent).andExpect(status().isOk());
         pay(next);
         dispatch();
-        String carried = mockMvc.perform(json(post("/distribution/statements"), "admin",
+        String carried = mockMvc.perform(json(post("/distribution/statements"), "distribution",
                         "{\"intermediaryRef\":\"" + agent + "\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.carriedFromRef").value(negative))
@@ -272,7 +272,7 @@ class DistributionWorkflowApiTest {
     // ── helpers ──────────────────────────────────────────────────────────────────────────────────
 
     private String issueApproveAndPay(String agent) throws Exception {
-        String statement = JsonPath.read(mockMvc.perform(json(post("/distribution/statements"), "admin",
+        String statement = JsonPath.read(mockMvc.perform(json(post("/distribution/statements"), "distribution",
                         "{\"intermediaryRef\":\"" + agent + "\"}"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.ref");
         mockMvc.perform(post("/distribution/statements/" + statement + "/approve").with(signedIn("finance", "password")))

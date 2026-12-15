@@ -243,10 +243,10 @@ class DistributionApiTest {
         BigDecimal accrued = percentOf(premium(policy), "20");
 
         String issue = "{\"intermediaryRef\":\"" + agent + "\"}";
-        mockMvc.perform(json(post("/distribution/statements"), "distribution", issue))
+        mockMvc.perform(json(post("/distribution/statements"), "admin", issue))
                 .andExpect(status().isForbidden());
-        // NS-22: admin issues, finance approves, finance2 pays: three different people.
-        String body = mockMvc.perform(json(post("/distribution/statements"), "admin", issue))
+        // NS-22: distribution issues, finance approves, finance2 pays: three different people.
+        String body = mockMvc.perform(json(post("/distribution/statements"), "distribution", issue))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ISSUED"))
                 .andExpect(jsonPath("$.lineCount").value(1))
@@ -261,7 +261,7 @@ class DistributionApiTest {
                 .setParameter("type", Events.COMMISSION_RELEASED).setParameter("ref", line).getResultList());
         assertThat(released).singleElement().asString().contains("\"statementRef\":\"" + statement + "\"");
         // Nothing accrued is left for a second statement.
-        mockMvc.perform(json(post("/distribution/statements"), "admin", issue))
+        mockMvc.perform(json(post("/distribution/statements"), "distribution", issue))
                 .andExpect(status().isUnprocessableEntity());
 
         // NS-SH06-006: paid only once someone other than the issuer approves it.
@@ -300,7 +300,7 @@ class DistributionApiTest {
         // Cancelled after payment: the clawback goes on the next statement, which nets negative and is not paid.
         cancelled(policy);
         dispatcher.dispatch();
-        String negative = mockMvc.perform(json(post("/distribution/statements"), "admin", issue))
+        String negative = mockMvc.perform(json(post("/distribution/statements"), "distribution", issue))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.lines[0].kind").value("CLAWBACK"))
                 .andReturn().getResponse().getContentAsString();

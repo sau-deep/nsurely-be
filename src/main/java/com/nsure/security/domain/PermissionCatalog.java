@@ -189,8 +189,9 @@ public enum PermissionCatalog {
     public static final Set<String> SEGREGATED = Set.of(
             SIGN_OFF_FINANCE.name(), SIGN_OFF_LEGAL.name(), SIGN_OFF_COMMERCIAL.name(),
             APPROVE_SIGNOFF_POLICY.name(), APPROVE_RATE_NOTICE_EXCEPTION.name(),
-            // NS-22: approving and paying commission belong to Commission Finance, not the top role.
-            APPROVE_COMMISSION_STATEMENT.name(), PAY_COMMISSION.name());
+            // NS-22: issuing, approving and paying commission belong to Commission Officer and Commission Finance,
+            // not the top role.
+            ISSUE_COMMISSION_STATEMENT.name(), APPROVE_COMMISSION_STATEMENT.name(), PAY_COMMISSION.name());
 
     private final String capability;
 

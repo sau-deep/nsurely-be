@@ -171,8 +171,12 @@ public class DistributionControls {
             throw new com.nsure.common.exception.InvalidFieldException("paymentReference", "Give the bank file"
                     + " reference the batch is released under.");
         }
-        CommissionPaymentBatch batch = batch(ref);
-        em.lock(batch, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        // Read under the row lock, so two releases of one batch are serialised and the second sees the first.
+        CommissionPaymentBatch batch = em.createQuery("select b from CommissionPaymentBatch b where b.ref = :ref",
+                        CommissionPaymentBatch.class)
+                .setParameter("ref", ref).setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+                .getResultStream().findFirst()
+                .orElseThrow(() -> new NotFoundException("Payment batch " + ref + " not found"));
         em.refresh(batch);
         if (!CommissionPaymentBatch.PREPARED.equals(batch.getStatus())) {
             if (reference != null && reference.equals(batch.getPaymentReference())) {
