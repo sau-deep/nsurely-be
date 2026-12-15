@@ -376,6 +376,18 @@ public class QuoteService {
                 .divide(hundred, 2, java.math.RoundingMode.HALF_UP);
     }
 
+    /** NS-17/18: refuse to quote a rate-table plan whose main insured cover is not the plan's cover. */
+    @Value("${nsure.quotes.require-consistent-cover:true}")
+    private boolean requireConsistentCover = true;
+
+    /** NS-19: an application submitted on a stored quote names the version reviewed. */
+    @Value("${nsure.new-business.quote-version-required:true}")
+    private boolean requireQuoteVersion = true;
+
+    /** NS-17: the released configuration of the plan, stamped on the trace. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private UnderwritingApproach approaches;
+
     /** NS-SH03-002/005: price components and calculation traces. */
     private ProductControls controls;
 
@@ -432,16 +444,26 @@ public class QuoteService {
         productVersion.put("effectiveFrom", terms.getEffectiveFrom().toString());
         productVersion.put("wordingRef", terms.getWordingRef());
         productVersion.put("waitingPeriodDays", terms.getWaitingPeriodDays());
-        // The benefits the plan was offered with, as the tier described them when quoted.
+        // NS-19: the benefits quoted are the product's own approved benefit clauses (a funeral plan quotes its funeral
+        // benefit, never a generic death benefit); the plan's description is kept apart as what the plan says of itself.
         ArrayNode benefits = trace.putArray("benefits");
-        for (String benefit : (tier.getBenefits() == null ? "" : tier.getBenefits()).split("[\\n;|]")) {
-            if (!benefit.isBlank()) {
-                benefits.add(benefit.trim());
-            }
-        }
+        productBenefits(product, today).forEach(benefits::add);
         if (benefits.isEmpty()) {
-            benefits.add(tier.getName() + " cover of " + com.nsure.common.InsurerCurrency.code() + " " + Money.text(Money.of(tier.getCoverAmount())));
+            benefits.add(tier.getName() + " cover of " + com.nsure.common.InsurerCurrency.code() + " "
+                    + Money.text(Money.of(tier.getCoverAmount())));
         }
+        if (tier.getBenefits() != null && !tier.getBenefits().isBlank()) {
+            trace.put("planDescription", tier.getBenefits().trim());
+        }
+        // NS-17/19: the released plan revision the price comes from: the plan, its cover and its configuration.
+        ObjectNode plan = trace.putObject("plan");
+        plan.put("tierId", tier.getId());
+        plan.put("name", tier.getName());
+        plan.put("cover", Money.of(tier.getCoverAmount()).toPlainString());
+        if (approaches != null) {
+            approaches.of(product, tier.getName()).ifPresent(a -> plan.put("configuration", a.label()));
+        }
+        requireOneSumAssured(product, tier, offer);
         trace.put("rateVersion", rateVersion);
         trace.put("pricedOn", today.toString());
         offer.price().ifPresent(p -> {
@@ -503,6 +525,115 @@ public class QuoteService {
                 premium, rated ? Quote.RATE_TABLE : Quote.FLAT_TIER, rateVersion, today,
                 today.plusDays(validityDays), inputsJson, write(trace), sha256(inputsJson + "|" + rateVersion),
                 SERVICE_VERSION, actor);
+    }
+
+    /** The titles of the product's approved benefit clauses in force on {@code on}, one per clause. */
+    private List<String> productBenefits(String product, LocalDate on) {
+        List<String> titles = new ArrayList<>();
+        java.util.Set<String> clauses = new java.util.HashSet<>();
+        for (Object row : em.createNativeQuery("select record_ref, title from doc_wording where product = ?1"
+                        + " and clause_type = 'BENEFIT' and status = 'APPROVED'"
+                        + " and (effective_from is null or effective_from <= ?2) order by record_ref, version_no desc")
+                .setParameter(1, product).setParameter(2, on).getResultList()) {
+            Object[] cols = (Object[]) row;
+            if (clauses.add(String.valueOf(cols[0])) && cols[1] != null && !cols[1].toString().isBlank()) {
+                titles.add(cols[1].toString().trim());
+            }
+        }
+        return titles;
+    }
+
+    /**
+     * NS-17/18: one sum assured everywhere. A rate-table plan prices the main insured for a cover; when that is not
+     * the plan's cover, the policy, its covered life and any claim would each show a different amount, so the plan
+     * is not quoted until its cover and its rates agree (the cover reconciliation report lists such plans).
+     */
+    void requireOneSumAssured(String product, CoverTier tier, PricedOffer offer) {
+        if (!requireConsistentCover || offer.price().isEmpty()) {
+            return;
+        }
+        BigDecimal plan = Money.of(tier.getCoverAmount());
+        String rateVersion = offer.price().get().rateTableVersion();
+        for (RateTableService.PricedLife line : offer.lines()) {
+            if (line.relationship() != null && line.relationship().isSelfRelationship()) {
+                if (line.coverAmount() == null) {
+                    break;
+                }
+                if (line.coverAmount().compareTo(plan) != 0) {
+                    throw new IllegalArgumentException(product + " " + tier.getName() + " is on sale with cover "
+                            + com.nsure.common.InsurerCurrency.code() + " " + Money.text(plan) + ", but "
+                            + rateVersion + " prices the main insured for "
+                            + com.nsure.common.InsurerCurrency.code() + " " + Money.text(line.coverAmount())
+                            + ". It cannot be quoted until the plan's cover and its rates agree.");
+                }
+                return;
+            }
+        }
+        // Fails closed: a rated offer that prices no main insured (or no cover for them) has no sum assured to agree.
+        throw new IllegalArgumentException(product + " " + tier.getName() + " priced on " + rateVersion
+                + " has no cover for the main insured. It cannot be quoted until its rates price the main insured.");
+    }
+
+    /**
+     * NS-18: issue copies the accepted quote onto the policy and its covered lives, so a quote whose main insured was
+     * priced for another cover than its sum assured (quoted before this check) is refused at issue, never issued with
+     * two amounts. It is re-quoted once the plan's cover and rates agree.
+     */
+    public void requireOneSumAssured(Quote quote) {
+        if (!requireConsistentCover) {
+            return;
+        }
+        for (RateTableService.PricedLife life : pricedLives(quote)) {
+            if (life.relationship().isSelfRelationship()) {
+                if (life.coverAmount().compareTo(quote.getSumAssured()) != 0) {
+                    throw new IllegalArgumentException(quote.getRef() + " v" + quote.getVersionNo() + " quotes cover of "
+                            + com.nsure.common.InsurerCurrency.code() + " " + Money.text(quote.getSumAssured())
+                            + " but prices the main insured for " + com.nsure.common.InsurerCurrency.code() + " "
+                            + Money.text(life.coverAmount()) + ". It cannot be issued: correct the plan or its rates,"
+                            + " re-quote, and record the applicant's acceptance of the revised offer.");
+                }
+                return;
+            }
+        }
+        // Fails closed: a rate-table quote whose stored lives price no main insured is not issued. A flat-priced quote
+        // stores no per-life lines; its sum assured is the plan's cover.
+        if (Quote.RATE_TABLE.equals(quote.getPricingMethod())) {
+            throw new IllegalArgumentException(quote.getRef() + " v" + quote.getVersionNo() + " prices no main insured,"
+                    + " so its cover cannot be checked against its sum assured. It cannot be issued: re-quote it and"
+                    + " record the applicant's acceptance of the revised offer.");
+        }
+    }
+
+    /**
+     * NS-19: the quote an application is submitted on, named by reference and version. It must be the latest version,
+     * still valid, for this customer and not yet taken up: a replaced version is a stale offer the user must review
+     * again (409), never silently swapped for the newer price.
+     */
+    public Quote requireCurrent(String ref, Integer version, String customerRef) {
+        if (version == null && requireQuoteVersion) {
+            throw new IllegalArgumentException("Name the quote version the applicant reviewed (quoteVersion) with "
+                    + ref + ".");
+        }
+        Quote latest = latest(ref);
+        if (version != null && version.intValue() != latest.getVersionNo()) {
+            throw new ConflictException(ref + " version " + version + " was replaced by version "
+                    + latest.getVersionNo() + ". Review the revised offer with the applicant before submitting.");
+        }
+        if (!latest.getCustomerRef().equals(customerRef)) {
+            throw new IllegalArgumentException(ref + " was quoted for another customer.");
+        }
+        if (latest.getApplicationRef() != null) {
+            throw new ConflictException(ref + " was already taken up on " + latest.getApplicationRef() + ".");
+        }
+        if (!Quote.QUOTED.equals(latest.getStatus()) && !Quote.ACCEPTED.equals(latest.getStatus())) {
+            throw new ConflictException(ref + " version " + latest.getVersionNo() + " is "
+                    + latest.getStatus().toLowerCase(java.util.Locale.ROOT) + ".");
+        }
+        if (latest.isExpired(com.nsure.common.BusinessTime.today())) {
+            throw new IllegalArgumentException(ref + " expired on " + latest.getValidUntil()
+                    + ". Re-quote it and review the revised offer with the applicant.");
+        }
+        return latest;
     }
 
     /** What a revised offer changes, in words: premium, rate version and each life's age or rate. */

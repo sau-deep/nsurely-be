@@ -196,6 +196,8 @@ public final class ApiAccessRules {
                     "CREATE_APPLICATION")),
             rule(PUT, "/rating/profiles/*", anyOf("CREATE_APPLICATION", "CREATE_POLICY", "UPDATE_CUSTOMER")),
             rule(POST, "/portfolio/quotes", anyOf("CREATE_POLICY", "CREATE_APPLICATION")),
+            // Nsure 06: the read-only cover reconciliation report (NS-16/17/18).
+            rule(GET, "/portfolio/reconciliation/cover", anyOf("READ_POLICY")),
             rule(GET, "/portfolio/quotes", anyOf("READ_APPLICATION", "READ_POLICY")),
             rule(GET, "/portfolio/quotes/*", anyOf("READ_APPLICATION", "READ_POLICY")),
             rule(GET, "/portfolio/quotes/*/replay", anyOf("READ_APPLICATION", "READ_POLICY")),

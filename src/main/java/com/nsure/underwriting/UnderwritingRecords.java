@@ -204,6 +204,12 @@ public final class UnderwritingRecords {
         String screeningResolvedBy;
         @Column(name = "screening_resolved_at")
         LocalDateTime screeningResolvedAt;
+        /** NS-16: RULES or MANUAL_REVIEW, as the released product configuration set it when the case was assessed. */
+        @Column(name = "approach", length = 20)
+        String approach;
+        /** NS-16: the configuration and version the approach was read from ("CFG-005 v3"); null when none. */
+        @Column(name = "config_ref", length = 30)
+        String configRef;
         @Column(name = "created_at", nullable = false)
         LocalDateTime createdAt;
         @Column(name = "updated_at", nullable = false)

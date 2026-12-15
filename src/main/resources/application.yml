@@ -169,6 +169,16 @@ nsure:
     application-validity-days: ${NSURE_APPLICATION_VALIDITY_DAYS:90}
     direct-issue-enabled: ${NSURE_DIRECT_ISSUE_ENABLED:false}
     portal-disclosures-required: ${NSURE_PORTAL_DISCLOSURES_REQUIRED:true}
+    # NS-19: an application submitted on a stored quote names the version the applicant reviewed; a replaced
+    # version is refused (409), never swapped for the newer price.
+    quote-version-required: ${NSURE_QUOTE_VERSION_REQUIRED:true}
+  # NS-17/18: a rate-table plan whose main insured is priced for another cover than the plan's is not quoted or
+  # issued, so a policy, its covered life and a claim always carry one sum assured.
+  quotes:
+    require-consistent-cover: ${NSURE_QUOTES_REQUIRE_CONSISTENT_COVER:true}
+  # NS-16: a product configuration set to "Manual review" refers every application to an underwriter.
+  underwriting:
+    honour-product-approach: ${NSURE_UW_HONOUR_PRODUCT_APPROACH:true}
 
 management:
   endpoints:

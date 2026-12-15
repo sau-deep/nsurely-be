@@ -1,0 +1,16 @@
+databaseChangeLog:
+  # Nsure 06 (UI test report 2026-12-07: NS-16, NS-17, NS-18, NS-19). A product configuration set to "Manual review"
+  # was ignored, so a BWP 300,000 application on QA Direct Shield was accepted by the rules with no evidence (APP-2049).
+  # Each underwriting case now records the approach the released configuration set when it was assessed, and the
+  # configuration and version it was read from. Cases assessed before this change keep NULL: the approach is read
+  # again from the configuration when they are issued, so a manual-review case accepted by the rules is refused at
+  # issue and listed by the cover reconciliation report. Nothing already decided or issued is rewritten.
+  - changeSet:
+      id: 264-uw-case-approach
+      author: nsure
+      changes:
+        - addColumn:
+            tableName: uw_case
+            columns:
+              - column: {name: approach, type: varchar(20)}
+              - column: {name: config_ref, type: varchar(30)}

@@ -55,7 +55,10 @@ public final class UnderwritingViews {
             LocalDateTime screeningResolvedAt,
             // The signed-in user's loading limit and decision types; null when not limited.
             BigDecimal myMaxLoadingPercent,
-            List<String> myDecisionTypes) {
+            List<String> myDecisionTypes,
+            // NS-16: RULES or MANUAL_REVIEW, and the product configuration it was read from.
+            String approach,
+            String configRef) {
     }
 
     public record EvidenceView(

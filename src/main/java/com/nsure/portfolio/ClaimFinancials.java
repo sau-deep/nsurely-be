@@ -49,11 +49,18 @@ public class ClaimFinancials {
 
     // ── reserve ──────────────────────────────────────────────────────────────────────────────────
 
-    /** Moves the case reserve to {@code balance}, recording why (NS-SH05-003). */
+    /**
+     * Moves the case reserve to {@code balance}, recording why (NS-SH05-003). NS-18: a reserve is never more than the
+     * claim's cover on the event date, which is the most it can pay.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public void reserve(InsuranceClaim claim, BigDecimal balance, String reason, String actor) {
         BigDecimal before = claim.getReserveAmount() == null ? BigDecimal.ZERO : claim.getReserveAmount();
         BigDecimal after = balance.setScale(2, java.math.RoundingMode.HALF_UP);
+        if (claim.getAmount() != null && after.compareTo(claim.getAmount()) > 0) {
+            throw new IllegalStateException("A case reserve of " + Money.display(after) + " on " + claim.getRef()
+                    + " would be more than its cover of " + Money.display(claim.getAmount()) + ".");
+        }
         if (before.compareTo(after) == 0) {
             return;
         }
@@ -72,16 +79,80 @@ public class ClaimFinancials {
     public Limits limits(InsuranceClaim claim, InsurancePolicy policy) {
         String lifeKey = lifeKey(claim);
         Long lifeId = lifeId(claim);
-        BigDecimal lifeLimit = policy.getAmount();
+        LocalDate event = date(claim.getEventDate());
+        PolicyLifeCover claimed = null;
         BigDecimal livesTotal = BigDecimal.ZERO;
         for (PolicyLifeCover life : lives(policy)) {
             livesTotal = livesTotal.add(life.getCoverAmount() == null ? BigDecimal.ZERO : life.getCoverAmount());
-            if (life.getId().equals(lifeId) && life.getCoverAmount() != null && life.getCoverAmount().signum() > 0) {
-                lifeLimit = life.getCoverAmount();
+            if (life.getId().equals(lifeId)) {
+                claimed = life;
             }
         }
-        BigDecimal policyLimit = policy.getAmount().max(livesTotal);
+        // NS-18: the life's limit is its cover on the event date, the same amount the claim was set at.
+        BigDecimal lifeLimit = coverOn(policy, claimed, event);
+        BigDecimal policyLimit = sumAssuredOn(policy, event).max(livesTotal).max(lifeLimit);
         return new Limits(lifeKey, lifeLimit, used(policy.getRef(), lifeKey), policyLimit, used(policy.getRef(), null));
+    }
+
+    /**
+     * NS-18: the benefit of the claim's insured life on the event date: the life it names, else the main insured.
+     * A dependant's cover is its own covered-life amount. The main insured's cover is the issued covered-life
+     * snapshot, or the policy's sum assured where there is no snapshot or a sum assured endorsement has changed it;
+     * an endorsement applied after the event gives back the amount that stood on the event date.
+     */
+    public BigDecimal coverOn(InsuranceClaim claim, InsurancePolicy policy) {
+        Long lifeId = lifeId(claim);
+        PolicyLifeCover life = lifeId == null ? null : em.find(PolicyLifeCover.class, lifeId);
+        return coverOn(policy, life, date(claim.getEventDate()));
+    }
+
+    BigDecimal coverOn(InsurancePolicy policy, PolicyLifeCover life, LocalDate event) {
+        boolean main = life == null || life.getRelationship() == null || life.getRelationship().isSelfRelationship();
+        boolean ownCover = life != null && life.getCoverAmount() != null && life.getCoverAmount().signum() > 0;
+        if (!main) {
+            return ownCover ? life.getCoverAmount() : sumAssuredOn(policy, event);
+        }
+        BigDecimal before = event == null ? null : endorsedAfter(policy, event);
+        if (before != null) {
+            return before;
+        }
+        return ownCover && !sumAssuredEndorsed(policy) ? life.getCoverAmount() : policy.getAmount();
+    }
+
+    /**
+     * NS-18: where the policy's sum assured and its main insured's covered-life cover differ with no endorsement to
+     * explain it, the contract carries two amounts. Returns {policy amount, life cover}, or null when they agree.
+     * Shown on the claim and in the cover reconciliation report; the contract itself is never rewritten.
+     */
+    public BigDecimal[] mainLifeMismatch(InsurancePolicy policy) {
+        if (policy.getAmount() == null || sumAssuredEndorsed(policy)) {
+            return null;
+        }
+        for (PolicyLifeCover life : lives(policy)) {
+            if (life.getRelationship() != null && life.getRelationship().isSelfRelationship()) {
+                return life.getCoverAmount() == null || life.getCoverAmount().signum() <= 0
+                        || life.getCoverAmount().compareTo(policy.getAmount()) == 0 ? null
+                        : new BigDecimal[] {policy.getAmount(), life.getCoverAmount()};
+            }
+        }
+        return null;
+    }
+
+    /** The sum assured before the earliest applied sum assured change dated after {@code event}, or null. */
+    private BigDecimal endorsedAfter(InsurancePolicy policy, LocalDate event) {
+        @SuppressWarnings("unchecked")
+        List<Object> before = em.createNativeQuery("select old_sum_assured from pol_endorsement where policy_ref = ?1"
+                        + " and applied_at is not null and old_sum_assured is not null and new_sum_assured is not null"
+                        + " and effective_date > ?2 order by effective_date, id")
+                .setParameter(1, policy.getRef()).setParameter(2, event).setMaxResults(1).getResultList();
+        return before.isEmpty() || before.get(0) == null ? null : new BigDecimal(before.get(0).toString());
+    }
+
+    /** Whether an applied sum assured change has moved the policy's amount away from its issued snapshot. */
+    private boolean sumAssuredEndorsed(InsurancePolicy policy) {
+        return !em.createNativeQuery("select id from pol_endorsement where policy_ref = ?1 and applied_at is not null"
+                        + " and old_sum_assured is not null and new_sum_assured is not null")
+                .setParameter(1, policy.getRef()).setMaxResults(1).getResultList().isEmpty();
     }
 
     /**
@@ -199,8 +270,15 @@ public class ClaimFinancials {
         List<CalcLine> lines = new ArrayList<>();
         BigDecimal sumAssured = claim.getAmount() == null ? BigDecimal.ZERO : claim.getAmount();
         String basis = claim.getCoveredLifeId() != null ? "Cover of " + nameOf(claim) + " on the policy"
-                : "Sum assured in force on " + event;
+                : "Cover of the main insured in force on " + event;
         lines.add(new CalcLine("Sum assured on the event date", sumAssured, basis));
+        BigDecimal[] mismatch = mainLifeMismatch(policy);
+        if (mismatch != null) {
+            // NS-18: shown, not resolved here: the insured life's cover applies and the contract is not changed.
+            lines.add(new CalcLine("Cover mismatch", BigDecimal.ZERO, policy.getRef() + " shows a sum assured of "
+                    + Money.display(mismatch[0]) + " but its main insured is covered for " + Money.display(mismatch[1])
+                    + "; the insured life's cover applies. Listed in the cover reconciliation report."));
+        }
         BigDecimal deductions = BigDecimal.ZERO;
         if (event != null && policy.getNextPremiumDue() != null && !policy.getNextPremiumDue().isAfter(event)
                 && policy.getPremium() != null && policy.getPremium().signum() > 0) {
