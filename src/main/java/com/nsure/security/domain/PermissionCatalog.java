@@ -133,6 +133,10 @@ public enum PermissionCatalog {
     READ_DISTRIBUTION(null),
     MANAGE_DISTRIBUTION(null),
     PAY_COMMISSION(null),
+    // NS-12: approving another person's commission rule; NS-22: issuing and approving statements apart from paying.
+    APPROVE_COMMISSION_RULE(null),
+    ISSUE_COMMISSION_STATEMENT(null),
+    APPROVE_COMMISSION_STATEMENT(null),
     READ_REINSURANCE(null),
     MANAGE_REINSURANCE(null),
     APPROVE_TREATY(null),
@@ -184,7 +188,9 @@ public enum PermissionCatalog {
      */
     public static final Set<String> SEGREGATED = Set.of(
             SIGN_OFF_FINANCE.name(), SIGN_OFF_LEGAL.name(), SIGN_OFF_COMMERCIAL.name(),
-            APPROVE_SIGNOFF_POLICY.name(), APPROVE_RATE_NOTICE_EXCEPTION.name());
+            APPROVE_SIGNOFF_POLICY.name(), APPROVE_RATE_NOTICE_EXCEPTION.name(),
+            // NS-22: approving and paying commission belong to Commission Finance, not the top role.
+            APPROVE_COMMISSION_STATEMENT.name(), PAY_COMMISSION.name());
 
     private final String capability;
 

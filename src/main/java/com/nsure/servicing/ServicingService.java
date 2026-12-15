@@ -1982,9 +1982,12 @@ public class ServicingService {
 
     /** The change in monthly commission at the product's renewal rate, when a rule exists. */
     private BigDecimal commissionEffect(String product, BigDecimal premiumChange) {
+        // NS-12: only an approved rule in force counts; a pending or draft rule never shows as a commission effect.
         BigDecimal rate = em.createQuery("select r.renewalRatePercent from CommissionRule r where r.product = :p"
-                        + " order by r.effectiveFrom desc", BigDecimal.class)
-                .setParameter("p", product).setMaxResults(1).getResultStream().findFirst().orElse(null);
+                        + " and r.effectiveFrom <= :today and (r.status = 'ACTIVE' or (r.status = 'APPROVED'"
+                        + " and r.awaitingRelease = false)) order by r.effectiveFrom desc", BigDecimal.class)
+                .setParameter("p", product).setParameter("today", com.nsure.common.BusinessTime.today())
+                .setMaxResults(1).getResultStream().findFirst().orElse(null);
         return rate == null ? Money.of(BigDecimal.ZERO)
                 : premiumChange.multiply(rate).divide(HUNDRED, 2, RoundingMode.HALF_UP);
     }

@@ -20,9 +20,11 @@ public class DistributionController {
     private final DistributionControls controls;
     private final CommissionSplits splits;
     private final CommissionOverrideRules overrides;
+    private final CommissionRuleService rules;
 
     public DistributionController(DistributionService distribution, DistributionControls controls,
-            CommissionSplits splits, CommissionOverrideRules overrides) {
+            CommissionSplits splits, CommissionOverrideRules overrides, CommissionRuleService rules) {
+        this.rules = rules;
         this.distribution = distribution;
         this.controls = controls;
         this.splits = splits;
@@ -82,9 +84,11 @@ public class DistributionController {
         return controls.prepareBatch();
     }
 
+    /** {paymentReference}: NS-22, the bank file reference the batch was released under. */
     @PostMapping("/payment-batches/{ref}/release")
-    public DistributionViews.PaymentBatchView releaseBatch(@PathVariable String ref) {
-        return controls.releaseBatch(ref);
+    public DistributionViews.PaymentBatchView releaseBatch(@PathVariable String ref,
+            @RequestBody(required = false) JsonNode body) {
+        return controls.releaseBatch(ref, body);
     }
 
     @GetMapping("/agreements")
@@ -122,13 +126,32 @@ public class DistributionController {
 
     @GetMapping("/commission-rules")
     public List<DistributionViews.CommissionRuleView> rules() {
-        return distribution.rules();
+        return rules.rules();
     }
 
-    /** {product, intermediaryType, initialRatePercent, renewalRatePercent, effectiveFrom?} */
+    /** NS-01: live products, and (for those who may propose or approve rules) configurations not on sale yet. */
+    @GetMapping("/commission-rules/products")
+    public List<DistributionViews.RuleProductOption> ruleProducts() {
+        return rules.productOptions();
+    }
+
+    /** {note?}: NS-12, someone other than the maker approves. */
+    @PostMapping("/commission-rules/{id}/approve")
+    public DistributionViews.CommissionRuleView approveRule(@PathVariable Long id,
+            @RequestBody(required = false) JsonNode body) {
+        return rules.approve(id, body);
+    }
+
+    /** {note} */
+    @PostMapping("/commission-rules/{id}/reject")
+    public DistributionViews.CommissionRuleView rejectRule(@PathVariable Long id, @RequestBody JsonNode body) {
+        return rules.reject(id, body);
+    }
+
+    /** {product | configRef, intermediaryType, initialRatePercent, renewalRatePercent, effectiveFrom?, reason?} */
     @PostMapping("/commission-rules")
     public DistributionViews.CommissionRuleView createRule(@RequestBody JsonNode body) {
-        return distribution.createRule(body);
+        return rules.propose(body);
     }
 
     @GetMapping("/assignments")
@@ -137,7 +160,7 @@ public class DistributionController {
         return distribution.assignments(policyRef, intermediaryRef);
     }
 
-    /** {policyRef, intermediaryRef, effectiveFrom?} */
+    /** {policyRef, intermediaryRef, effectiveFrom?, reason?, exceptionReason? (NS-21: product not sold through intermediaries)} */
     @PostMapping("/assignments")
     public DistributionViews.AssignmentView assign(@RequestBody JsonNode body) {
         return distribution.assign(body);
@@ -183,8 +206,10 @@ public class DistributionController {
         return distribution.issueStatement(body);
     }
 
+    /** {paymentReference}: NS-22, the external reference; repeating it replays, another one is refused. */
     @PostMapping("/statements/{ref}/pay")
-    public DistributionViews.StatementView payStatement(@PathVariable String ref) {
-        return distribution.payStatement(ref);
+    public DistributionViews.StatementView payStatement(@PathVariable String ref,
+            @RequestBody(required = false) JsonNode body) {
+        return distribution.payStatement(ref, body);
     }
 }

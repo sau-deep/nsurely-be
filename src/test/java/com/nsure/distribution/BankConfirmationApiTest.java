@@ -24,6 +24,12 @@ class BankConfirmationApiTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    @org.junit.jupiter.api.BeforeEach
+    void users() {
+        // NS-22: paying commission (and recording its bank confirmation) belongs to finance, not the top role.
+        com.nsure.support.ModuleTestUsers.provision(jdbc);
+    }
+
     @Test
     void aConfirmationForAnUnknownBatchIsRefusedAndOneForARealBatchIsKept() throws Exception {
         mockMvc.perform(confirm("CB-NO-SUCH", "BANK-1"))
@@ -39,7 +45,7 @@ class BankConfirmationApiTest {
     }
 
     private org.springframework.test.web.servlet.RequestBuilder confirm(String batch, String bankRef) {
-        return post("/distribution/bank-confirmations").with(signedIn("admin", "password"))
+        return post("/distribution/bank-confirmations").with(signedIn("finance", "password"))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"batchRef\":\"" + batch + "\",\"bankReference\":\"" + bankRef + "\",\"amount\":\"100\","
                         + "\"valueDate\":\"2026-12-04\"}");

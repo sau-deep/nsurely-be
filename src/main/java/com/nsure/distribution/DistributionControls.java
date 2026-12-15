@@ -160,14 +160,33 @@ public class DistributionControls {
      * bank file sent; the simulated bank settles it at once.
      */
     @Transactional
-    public DistributionViews.PaymentBatchView releaseBatch(String ref) {
+    public DistributionViews.PaymentBatchView releaseBatch(String ref, JsonNode body) {
         AppUser user = user("PAY_COMMISSION");
+        String reference = body == null || !body.hasNonNull("paymentReference") ? null
+                : body.get("paymentReference").asText().trim();
+        if (reference != null && (reference.isEmpty() || reference.length() > 60)) {
+            throw new IllegalArgumentException("paymentReference must be 1 to 60 characters.");
+        }
+        if (reference == null && distribution.paymentSegregation()) {
+            throw new com.nsure.common.exception.InvalidFieldException("paymentReference", "Give the bank file"
+                    + " reference the batch is released under.");
+        }
         CommissionPaymentBatch batch = batch(ref);
+        em.lock(batch, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        em.refresh(batch);
         if (!CommissionPaymentBatch.PREPARED.equals(batch.getStatus())) {
+            if (reference != null && reference.equals(batch.getPaymentReference())) {
+                // NS-22: the same release repeated replays the first outcome and pays nothing more.
+                return view(batch);
+            }
             throw new ConflictException("Batch " + ref + " is already " + batch.getStatus().toLowerCase(Locale.ROOT) + ".");
         }
         if (user.getUsername().equalsIgnoreCase(batch.getPreparedBy())) {
             throw new NoAuthorizationException("You prepared batch " + ref + "; someone else must release it.");
+        }
+        if (reference != null && !em.createQuery("select b.id from CommissionPaymentBatch b where b.paymentReference = :r",
+                Long.class).setParameter("r", reference).setMaxResults(1).getResultList().isEmpty()) {
+            throw new ConflictException("Payment reference " + reference + " is already recorded on another batch.");
         }
         List<CommissionStatement> statements = statements(batch);
         for (CommissionStatement s : statements) {
@@ -178,9 +197,10 @@ public class DistributionControls {
             }
         }
         for (CommissionStatement s : statements) {
-            distribution.payStatement(s, user.getUsername());
+            em.lock(s, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+            distribution.payStatement(s, user.getUsername(), reference == null ? null : reference + "/" + s.getRef());
         }
-        batch.released(user.getUsername());
+        batch.released(user.getUsername(), reference);
         if (PAYOUT_SIMULATOR.equals(batch.getProvider())) {
             batch.settled();
         }
@@ -305,7 +325,7 @@ public class DistributionControls {
         }).toList();
         return new DistributionViews.PaymentBatchView(b.getRef(), b.getStatus(), b.getStatementCount(),
                 b.getTotalAmount(), b.getProvider(), b.getBankFileRef(), b.getPreparedBy(), b.getPreparedAt(),
-                b.getReleasedBy(), b.getReleasedAt(), b.getSettledAt(), lines);
+                b.getReleasedBy(), b.getReleasedAt(), b.getSettledAt(), lines, b.getPaymentReference());
     }
 
     private static DistributionViews.ExceptionView view(CommissionException x) {
