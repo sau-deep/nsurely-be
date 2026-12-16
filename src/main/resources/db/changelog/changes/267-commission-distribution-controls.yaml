@@ -195,3 +195,15 @@ databaseChangeLog:
               SELECT u.username, 'ALL', 'ALL', 'system', CURRENT_TIMESTAMP FROM app_user u
               WHERE u.username = 'distribution'
                 AND NOT EXISTS (SELECT 1 FROM sec_staff_scope s WHERE LOWER(s.username) = LOWER(u.username));
+  # On MySQL, Liquibase creates "boolean" as a plain TINYINT, which Hibernate's schema check does not accept for a
+  # boolean field (the same fix as 267-mysql-servicing-rule-boolean-columns): awaiting_release becomes BIT(1), keeping
+  # its values, nullability and default. Other databases are unchanged.
+  - changeSet:
+      id: 267-mysql-commission-rule-boolean-column
+      author: nsure
+      dbms: mysql
+      changes:
+        - sql:
+            sql: >-
+              ALTER TABLE dist_commission_rule
+              MODIFY awaiting_release BIT(1) NOT NULL DEFAULT b'0';

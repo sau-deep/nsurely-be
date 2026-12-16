@@ -356,6 +356,7 @@ class CommissionDistributionControlsApiTest {
         String created = mockMvc.perform(json(post("/portfolio/product-configs"), "configurator",
                         "{\"name\":\"" + name + "\",\"code\":\"" + code + "\",\"status\":\"Draft\",\"premium\":300,"
                                 + "\"cover\":500000,\"minAge\":18,\"maxAge\":65,\"waiting\":3,\"grace\":30,"
+                                + "\"underwriting\":\"Rules-based referral\","
                                 + "\"benefits\":[\"Death benefit\"],\"channels\":[\"" + channel + "\"],\"rules\":"
                                 + RULES + "}"))
                 .andExpect(status().isOk())

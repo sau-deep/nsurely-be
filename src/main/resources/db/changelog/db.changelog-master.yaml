@@ -585,7 +585,16 @@ databaseChangeLog:
       file: changes/262-rate-table-creation-notice.yaml
       relativeToChangelogFile: true
   - include:
+      file: changes/264-application-rating-cover-snapshot.yaml
+      relativeToChangelogFile: true
+  - include:
       file: changes/265-premium-collection-confirmation.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: changes/266-renewal-endorsement-lifecycle.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: changes/267-mysql-boolean-columns.yaml
       relativeToChangelogFile: true
   - include:
       file: changes/267-commission-distribution-controls.yaml

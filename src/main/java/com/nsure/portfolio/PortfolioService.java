@@ -498,13 +498,14 @@ public class PortfolioService {
         Quote quote = null;
         List<RateTableService.PricedLife> lives;
         if (quoteRef != null && !quoteRef.isBlank()) {
-            quote = quotes.requireIssuable(quoteRef.trim(), null);
-            if (!quote.getCustomerRef().equals(customer.getRef())) {
-                throw new IllegalArgumentException(quote.getRef() + " was quoted for another customer.");
-            }
-            if (quote.getApplicationRef() != null) {
-                throw new com.nsure.common.exception.ConflictException(quote.getRef() + " was already taken up on "
-                        + quote.getApplicationRef() + ".");
+            // NS-19: the application is submitted on the quote version the applicant reviewed, named explicitly; a
+            // replaced version is refused (409) rather than swapped for a newer price, and the server's price stands.
+            Integer quoteVersion = body.hasNonNull("quoteVersion") ? body.get("quoteVersion").asInt() : null;
+            quote = quotes.requireCurrent(quoteRef.trim(), quoteVersion, customer.getRef());
+            requireSameOffer(body, quote);
+            if (Quote.QUOTED.equals(quote.getStatus()) && !draftRequested(body)) {
+                // The declaration submitted with the application is the applicant's acceptance of this version.
+                acceptWithApplication(quote, actor);
             }
             applyQuote(row, quote);
             lives = quotes.pricedLives(quote);
@@ -552,6 +553,38 @@ public class PortfolioService {
 
     private static boolean sameAmount(BigDecimal a, BigDecimal b) {
         return a == null ? b == null : b != null && a.compareTo(b) == 0;
+    }
+
+    /**
+     * NS-19: a product, plan or premium sent beside the quote must be the quote's own; the quote is the price, so a
+     * different figure means the screen showed something else and the applicant must review the quote again.
+     */
+    private static void requireSameOffer(JsonNode body, Quote quote) {
+        List<String> differs = new ArrayList<>();
+        String product = blank(optional(body, "product")).trim();
+        if (!product.isEmpty() && !product.equals(quote.getProduct())) {
+            differs.add("product " + product + " (quoted " + quote.getProduct() + ")");
+        }
+        String tier = blank(optional(body, "tier")).trim();
+        if (!tier.isEmpty() && !tier.equalsIgnoreCase(blank(quote.getTier()))) {
+            differs.add("plan " + tier + " (quoted " + quote.getTier() + ")");
+        }
+        if (body.hasNonNull("premium") && !body.get("premium").asText().isBlank()) {
+            BigDecimal sent;
+            try {
+                sent = new BigDecimal(body.get("premium").asText().trim());
+            } catch (NumberFormatException ex) {
+                sent = null;
+            }
+            if (sent == null || sent.compareTo(quote.getPremium()) != 0) {
+                differs.add("premium " + body.get("premium").asText() + " (quoted " + Money.text(quote.getPremium()) + ")");
+            }
+        }
+        if (!differs.isEmpty()) {
+            throw new com.nsure.common.exception.ConflictException("The application does not match " + quote.getRef()
+                    + " v" + quote.getVersionNo() + ": " + String.join(", ", differs) + ". Review the quote with the"
+                    + " applicant and submit it as quoted.");
+        }
     }
 
     private static boolean draftRequested(JsonNode body) {
@@ -1005,6 +1038,8 @@ public class PortfolioService {
         requireAcceptedOffer(body, application, quote);
         List<RateTableService.PricedLife> lives;
         if (quote != null) {
+            // NS-18: the policy and its covered-life snapshot carry one sum assured, the accepted quote's.
+            quotes.requireOneSumAssured(quote);
             applyQuote(row, quote);
             lives = quotes.pricedLives(quote);
         } else {
@@ -2286,7 +2321,10 @@ public class PortfolioService {
         List<RateTableService.LifeToPrice> all = new ArrayList<>();
         all.add(mainLife(customer));
         all.addAll(others);
-        return new QuoteService.PricedOffer(tier, all, price);
+        QuoteService.PricedOffer offer = new QuoteService.PricedOffer(tier, all, price);
+        // NS-17/18: the record and its covered lives carry one sum assured, or the plan is not sold.
+        quotes.requireOneSumAssured(row.getProduct(), tier, offer);
+        return offer;
     }
 
     /** NS-IL01-001: a flat-priced plan still has entry ages; a rated plan checked each life's age when it priced it. */

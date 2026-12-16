@@ -196,6 +196,8 @@ public final class ApiAccessRules {
                     "CREATE_APPLICATION")),
             rule(PUT, "/rating/profiles/*", anyOf("CREATE_APPLICATION", "CREATE_POLICY", "UPDATE_CUSTOMER")),
             rule(POST, "/portfolio/quotes", anyOf("CREATE_POLICY", "CREATE_APPLICATION")),
+            // Nsure 06: the read-only cover reconciliation report (NS-16/17/18).
+            rule(GET, "/portfolio/reconciliation/cover", anyOf("READ_POLICY")),
             rule(GET, "/portfolio/quotes", anyOf("READ_APPLICATION", "READ_POLICY")),
             rule(GET, "/portfolio/quotes/*", anyOf("READ_APPLICATION", "READ_POLICY")),
             rule(GET, "/portfolio/quotes/*/replay", anyOf("READ_APPLICATION", "READ_POLICY")),
@@ -570,6 +572,11 @@ public final class ApiAccessRules {
             rule(POST, "/servicing/policies/*/endorsements/preview", anyOf("MANAGE_SERVICING")),
             rule(POST, "/servicing/policies/*/endorsements", anyOf("MANAGE_SERVICING")),
             rule(POST, "/servicing/endorsements/*/decision", anyOf("APPROVE_ENDORSEMENT", "UNDERWRITE_APPLICATION")),
+            // Nsure 08: individual renewals (NS-27) and the effective-date work queue.
+            rule(POST, "/servicing/renewals/*/acceptance", anyOf("MANAGE_SERVICING")),
+            rule(POST, "/servicing/renewals/*/decision", anyOf("APPROVE_ENDORSEMENT")),
+            rule(POST, "/servicing/due-work/run", anyOf("MANAGE_SERVICING")),
+            rule(POST, "/servicing/due-work/*/action", anyOf("MANAGE_SERVICING")),
             rule(POST, "/servicing/policies/*/reinstatement-request", anyOf("MANAGE_SERVICING")),
             rule(POST, "/servicing/policies/*/reinstatement", anyOf("APPROVE_ENDORSEMENT")),
             rule(POST, "/servicing/policies/*/termination", anyOf("APPROVE_ENDORSEMENT")),
@@ -619,6 +626,8 @@ public final class ApiAccessRules {
             rule(POST, "/group-life/schemes/*/benefits/approval", anyOf("UNDERWRITE_MEMBER")),
             rule(POST, "/group-life/schemes/*/events", anyOf("MANAGE_SCHEME")),
             rule(POST, "/group-life/events/*/decision", anyOf("UNDERWRITE_MEMBER")),
+            // NS-28: a material renewal rate change is signed off by an actuary (the rate publishing authority).
+            rule(POST, "/group-life/events/*/actuarial-decision", anyOf("PUBLISH_RATE_TABLE")),
             rule(POST, "/group-life/schemes/*/credit-loans", anyOf("PROCESS_CENSUS")),
             rule(POST, "/group-life/credit-loans/*/settlement", anyOf("BILL_SCHEME")),
             rule(PUT, "/group-life/schemes/*/lender-agreement", anyOf("MANAGE_SCHEME")),
