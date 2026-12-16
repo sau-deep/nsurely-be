@@ -1,25 +1,80 @@
 # Pull requests into main: build and run the test suite.
-# Merge (push) to main: the same checks, then deploy the JAR to the Nsure server.
+# Merge (push) to main: the same checks, keeping the tested JAR as an artifact.
+# Manual run (workflow_dispatch): deploy. It reuses the JAR that the push build of the same commit already built and
+# tested (waiting for that build if it is still running), and only builds afresh when there is none to reuse.
 # Server side: Server/deploy in the Nsure workspace (deploy user, /usr/local/bin/nsure-deploy-be).
 name: CI/CD
 
 on:
   pull_request:
     branches: [main]
+    # Docs-only changes cannot change the build. (ops/ is not ignored: tests read ops/perf/agreed-load.json.)
+    paths-ignore: ["**.md", "docs/**"]
   push:
     branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # Deploys have their own queue, so a deploy no longer waits behind the push build of the same commit.
+  group: ci-${{ github.event_name == 'workflow_dispatch' && 'deploy' || 'build' }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
+  reuse:
+    name: Find the tested JAR
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+    outputs:
+      run-id: ${{ steps.find.outputs.run-id }}
+    steps:
+      - name: Look for a successful push build of this commit
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          deadline=$((SECONDS + 25 * 60))
+          while :; do
+            run="$(gh api "repos/$REPO/actions/workflows/ci-cd.yml/runs?head_sha=$SHA&event=push&per_page=1" \
+              --jq '.workflow_runs[0] // empty | "\(.id) \(.status) \(.conclusion)"')"
+            if [ -z "$run" ]; then
+              echo "No push build of $SHA, so this run builds and tests it."
+              break
+            fi
+            read -r id status conclusion <<<"$run"
+            if [ "$status" = completed ]; then
+              if [ "$conclusion" != success ]; then
+                echo "The push build of $SHA (run $id) ended as $conclusion, so this run builds and tests it again."
+              elif [ "$(gh api "repos/$REPO/actions/runs/$id/artifacts?name=nsure-be-jar" \
+                        --jq '[.artifacts[] | select(.expired | not)] | length')" -gt 0 ]; then
+                echo "Reusing the JAR built and tested by run $id."
+                echo "run-id=$id" >> "$GITHUB_OUTPUT"
+              else
+                echo "The JAR from run $id has expired, so this run builds and tests it again."
+              fi
+              break
+            fi
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "The push build of $SHA (run $id) is still $status after 25 minutes, so this run builds it."
+              break
+            fi
+            echo "The push build of $SHA (run $id) is $status; waiting for it."
+            sleep 20
+          done
+
   build:
     name: Build and test
+    needs: reuse
+    # Runs for pull requests and pushes (reuse is skipped), and for a deploy with nothing to reuse.
+    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -30,8 +85,10 @@ jobs:
           java-version: "21"
           cache: maven
 
+      # Every Spring test class starts its own context on its own H2 database, so test classes are independent and
+      # run in 3 JVMs at once on the 4-core runner.
       - name: Build and test
-        run: mvn -B verify
+        run: mvn -B verify -DforkCount=3
 
       - name: Keep the JAR for deployment
         if: github.event_name != 'pull_request'
@@ -44,9 +101,14 @@ jobs:
 
   deploy:
     name: Deploy this service
-    needs: build
-    if: github.event_name == 'workflow_dispatch'
+    needs: [reuse, build]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'workflow_dispatch'
+      && (needs.build.result == 'success' || (needs.build.result == 'skipped' && needs.reuse.outputs.run-id != '')) }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     environment:
       name: production
       url: https://129.151.189.55/
@@ -63,6 +125,9 @@ jobs:
         with:
           name: nsure-be-jar
           path: artifact
+          # The push build's run when its JAR is reused, otherwise this run.
+          run-id: ${{ needs.reuse.outputs.run-id || github.run_id }}
+          github-token: ${{ github.token }}
 
       # Logs where each value was found, never the value itself (GitHub masks secrets as *** anyway).
       - name: Check deploy settings

@@ -101,3 +101,8 @@ management:
         include:
           - health
           - metrics
+# Every test context runs the Liquibase changelog against a fresh H2 database; at INFO that is about 250,000 log
+# lines per build, which slows the run and buries real failures. Warnings and errors still show.
+logging:
+  level:
+    liquibase: WARN
