@@ -599,3 +599,6 @@ databaseChangeLog:
   - include:
       file: changes/267-commission-distribution-controls.yaml
       relativeToChangelogFile: true
+  - include:
+      file: changes/268-claim-assessment-segregation.yaml
+      relativeToChangelogFile: true
