@@ -930,6 +930,11 @@ public class ClaimWorkflow {
         }
         // NS-26: the authority needed is for the payout being decided: the recommended amount, else the most payable.
         BigDecimal needed = decisionAmount(claim);
+        if (needed == null) {
+            // decisionAmount needs a recommended claim linked to a policy; without one there is no payout to refer.
+            throw new IllegalArgumentException("Cannot refer " + ref + ": its payout cannot be determined because it"
+                    + " is not linked to a policy. Link it to the policy first.");
+        }
         java.util.Optional<BigDecimal> own = approvalLimits.limitFor(actor);
         // An unlimited approver (no limit) decides it; so does one whose limit covers it.
         if (own.isEmpty() || needed.compareTo(own.get()) <= 0) {

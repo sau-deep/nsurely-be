@@ -250,8 +250,9 @@ class ClaimSegregationApiTest {
     // ── helpers ─────────────────────────────────────────────────────────────────────────────────
 
     private void ceiling(int amount) {
-        tx.executeWithoutResult(s -> em.createNativeQuery("update operational_control set numeric_value = " + amount
-                + " where control_key = 'claim.evidence_waiver_ceiling'").executeUpdate());
+        tx.executeWithoutResult(s -> em.createNativeQuery("update operational_control set numeric_value = :value"
+                        + " where control_key = 'claim.evidence_waiver_ceiling'")
+                .setParameter("value", amount).executeUpdate());
     }
 
     /** The approve body: a reason, optionally an amount, and optionally a reason for approving without evidence. */
