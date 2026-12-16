@@ -84,6 +84,11 @@ public class RateTable {
         return active;
     }
 
+    /** Whether this table prices its plan: a release decides it (a plan is rated from one table, or flat). */
+    void pricesPlan(boolean active) {
+        this.active = active;
+    }
+
     public String getCurrency() {
         return currency;
     }

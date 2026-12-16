@@ -123,8 +123,10 @@ public class PlanChangeControl {
         return basis.stream().map(Money::display).reduce((a, b) -> a + " / " + b).orElse("—");
     }
 
+    /** The table that prices the plan now; none once a flat release took it off its rates. */
     Optional<RateTable> rateTableFor(CoverTier tier) {
-        return em.createQuery("select t from RateTable t where t.tier = :t order by t.id", RateTable.class)
+        return em.createQuery("select t from RateTable t where t.tier = :t and t.active = true order by t.id",
+                        RateTable.class)
                 .setParameter("t", tier).setMaxResults(1).getResultStream().findFirst();
     }
 
