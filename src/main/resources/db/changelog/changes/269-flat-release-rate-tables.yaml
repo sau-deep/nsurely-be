@@ -1,0 +1,20 @@
+databaseChangeLog:
+  # A release that put a plan on sale at a flat premium left the plan's old rate table active, so quotes and the
+  # catalogue kept pricing it from those rates instead of the released premium. Releases now switch the table off
+  # (ProductRelease.release / promoteDue). This repairs plans already released that way: where the plan's latest
+  # revision is a release (or a scheduled release now in effect) with no rate table, its rate tables stop pricing it.
+  # Issued policies keep the rate version stamped on them; a later release that names a table switches it back on.
+  - changeSet:
+      id: 269-flat-release-rate-tables
+      author: nsure
+      changes:
+        - sql:
+            sql: >-
+              UPDATE ins_rate_table SET active = FALSE
+              WHERE active = TRUE AND tier_id IN (
+                SELECT r.tier_id FROM prod_plan_revision r
+                WHERE r.rate_table_ref IS NULL
+                AND r.revision_no = (SELECT MAX(r2.revision_no) FROM prod_plan_revision r2 WHERE r2.tier_id = r.tier_id)
+                AND (r.source = 'RELEASE'
+                  OR (r.source = 'SCHEDULED_RELEASE' AND EXISTS (SELECT 1 FROM ins_product_config c
+                    WHERE c.record_ref = r.config_ref AND c.status = 'Active'))))

@@ -703,6 +703,26 @@ public class RateTableService {
         return String.format("RT-%05d", max + 1);
     }
 
+    /**
+     * A release puts a plan on sale priced as configured: from {@code rateTableRef}, one of the plan's own tables,
+     * or at its flat premium when it is null. Only that table stays active, so quotes and the catalogue price the
+     * plan as it was released; issued policies keep the rate version stamped on them.
+     */
+    @Transactional
+    public void pricePlanFrom(CoverTier tier, String rateTableRef) {
+        List<RateTable> own = em.createQuery("select t from RateTable t where t.tier.id = :tier", RateTable.class)
+                .setParameter("tier", tier.getId())
+                .getResultList();
+        if (rateTableRef != null && own.stream().noneMatch(t -> t.getRef().equals(rateTableRef))) {
+            CoverTier plan = em.find(CoverTier.class, tier.getId());
+            throw new IllegalArgumentException("Rate table " + rateTableRef + " is not a rate table of "
+                    + plan.getProduct().getName() + " – " + plan.getName() + ".");
+        }
+        for (RateTable table : own) {
+            table.pricesPlan(table.getRef().equals(rateTableRef));
+        }
+    }
+
     private Optional<RateTable> activeTable(CoverTier tier) {
         return em.createQuery(
                         "select t from RateTable t where t.tier.id = :tier and t.active = true order by t.id", RateTable.class)

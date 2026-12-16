@@ -637,6 +637,7 @@ public class ProductRelease {
                     // The scheduled terms take effect now, as approved (a plan on sale kept its terms until today).
                     tier.release(row.getCoverAmount(), row.getPremiumAmount(), row.getFrequency(),
                             String.join(", ", split(row.getBenefits())), true);
+                    rates.pricePlanFrom(tier, row.getRateTableRef());
                 }
                 JsonNode before = history.content(row);
                 row.setStatus(ACTIVE);
@@ -1318,6 +1319,8 @@ public class ProductRelease {
         if (due || before == null) {
             tier.release(row.getCoverAmount(), row.getPremiumAmount(), row.getFrequency(),
                     String.join(", ", split(row.getBenefits())), due);
+            // The plan is priced as released: from its rate table, or flat (its old table stops pricing it).
+            rates.pricePlanFrom(tier, row.getRateTableRef());
         }
         // else: a scheduled change to a plan on sale leaves it on sale as it is until the effective date (promoteDue).
         RelationshipType self = em.createQuery("select r from RelationshipType r where r.selfRelationship = true",
