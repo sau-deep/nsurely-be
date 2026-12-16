@@ -50,14 +50,16 @@ public class CommissionEventHandler implements DomainEventHandler {
 
     private final EntityManager em;
     private final Outbox outbox;
+    private final ChannelEligibility eligibility;
     private final int defaultClawbackMonths;
     private final BigDecimal maxTotalRatePercent;
 
-    public CommissionEventHandler(EntityManager em, Outbox outbox,
+    public CommissionEventHandler(EntityManager em, Outbox outbox, ChannelEligibility eligibility,
             @Value("${nsure.distribution.clawback-months:12}") int defaultClawbackMonths,
             @Value("${nsure.distribution.max-total-rate-percent:100}") BigDecimal maxTotalRatePercent) {
         this.em = em;
         this.outbox = outbox;
+        this.eligibility = eligibility;
         this.defaultClawbackMonths = defaultClawbackMonths;
         this.maxTotalRatePercent = maxTotalRatePercent;
     }
@@ -144,11 +146,26 @@ public class CommissionEventHandler implements DomainEventHandler {
         if (premium.product() == null) {
             return new Outcome(null, CommissionException.NO_RULE, "The premium names no product", intermediary.getRef());
         }
+        // NS-12/NS-22: a receipt accrues commission once, whichever event carried it (a redelivery with a new event id,
+        // a retry). The unique accrual key on the line is the database's guard for the same rule.
+        if (premium.receiptRef() != null && receiptAccrued(premium.receiptRef(), premium.policyRef())) {
+            return new Outcome(null, null, null, intermediary.getRef());
+        }
         Agreement agreement = activeAgreement(em, intermediary, premium.date()).orElse(null);
         if (agreement != null && !agreement.covers(premium.product())) {
             return new Outcome(null, CommissionException.NOT_IN_AGREEMENT, "Agreement " + agreement.getRef() + " v"
                     + agreement.getVersion() + " of " + intermediary.getName() + " does not cover " + premium.product(),
                     intermediary.getRef());
+        }
+        // NS-21: a product not sold through intermediaries on the premium's date earns no commission unless a second
+        // person approved the assignment as an exception.
+        if (!assignment.get().isChannelException()) {
+            ChannelEligibility.Result channel = eligibility.check(intermediary, premium.product(),
+                    planOf(premium.policyRef()), premium.date());
+            if (!channel.eligible()) {
+                return new Outcome(null, CommissionException.CHANNEL_NOT_ELIGIBLE, channel.note(),
+                        intermediary.getRef());
+            }
         }
         Outcome split = splitAccrual(premium, correlationId);
         if (split != null) {
@@ -550,6 +567,20 @@ public class CommissionEventHandler implements DomainEventHandler {
         return new Outcome(first, null, null, first.getIntermediary().getRef());
     }
 
+    /** Whether a writer's accrual (one with a rule) already exists for the receipt on this policy. */
+    private boolean receiptAccrued(String receiptRef, String policyRef) {
+        return !em.createQuery("select c.id from Commission c where c.receiptRef = :receipt and c.policyRef = :policy"
+                        + " and c.kind = :accrual and c.ruleId is not null", Long.class)
+                .setParameter("receipt", receiptRef).setParameter("policy", policyRef)
+                .setParameter("accrual", Commission.ACCRUAL).setMaxResults(1).getResultList().isEmpty();
+    }
+
+    private String planOf(String policyRef) {
+        return em.createQuery("select p.tier from InsurancePolicy p where p.ref = :ref", String.class)
+                .setParameter("ref", policyRef).getResultList().stream().filter(java.util.Objects::nonNull).findFirst()
+                .orElse(null);
+    }
+
     private boolean exists(String sourceEventId) {
         return !em.createQuery("select c.id from Commission c where c.sourceEventId = :source", Long.class)
                 .setParameter("source", sourceEventId)
@@ -558,12 +589,21 @@ public class CommissionEventHandler implements DomainEventHandler {
                 .isEmpty();
     }
 
+    /**
+     * The rule in force on {@code day} (NS-12): the latest-starting rule that is active, or approved, released and
+     * due. A pending, rejected or still-draft (awaiting release) rule is never used, so a proposal cannot change a rate
+     * until a second person approved it and its product is on sale.
+     */
     static Optional<CommissionRule> ruleInForce(EntityManager em, String product, String type, LocalDate day) {
         return em.createQuery("select r from CommissionRule r where r.product = :product and r.intermediaryType = :type"
-                        + " and r.effectiveFrom <= :day order by r.effectiveFrom desc", CommissionRule.class)
+                        + " and r.effectiveFrom <= :day and (r.status = :active or (r.status = :approved"
+                        + " and r.awaitingRelease = false)) order by r.effectiveFrom desc, r.id desc",
+                        CommissionRule.class)
                 .setParameter("product", product)
                 .setParameter("type", type)
                 .setParameter("day", day)
+                .setParameter("active", CommissionRule.ACTIVE)
+                .setParameter("approved", CommissionRule.APPROVED)
                 .setMaxResults(1)
                 .getResultStream()
                 .findFirst();

@@ -152,6 +152,23 @@ public class ProductRelease {
     private boolean releaseSignOffs = true;
     /** Nsure 02 / NS-02: the plan on sale changes only as a reviewed, recorded revision. */
     private PlanChangeControl planChanges;
+    /** Nsure 04 / NS-01: commission rules approved for a draft configuration activate with its release. */
+    private com.nsure.distribution.CommissionRuleService commissionRules;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void commissionRules(com.nsure.distribution.CommissionRuleService commissionRules) {
+        this.commissionRules = commissionRules;
+    }
+
+    /** NS-01: in the release transaction, the rules waiting for this configuration name the product on sale. */
+    private void releaseCommissionRules(ProductConfiguration row, String actor) {
+        if (commissionRules != null) {
+            int activated = commissionRules.released(row.getRef(), targetProduct(row), actor);
+            if (activated > 0) {
+                LOG.info("Released {} with {} commission rule(s) activated", row.getRef(), activated);
+            }
+        }
+    }
 
     @org.springframework.beans.factory.annotation.Autowired
     void productControls(ProductControls controls, ReleaseSignOffControl signOffControl, PlanChangeControl planChanges,
@@ -640,6 +657,8 @@ public class ProductRelease {
                 }
                 JsonNode before = history.content(row);
                 row.setStatus(ACTIVE);
+                // NS-01: only rules a second person already approved activate; the job approves nothing.
+                releaseCommissionRules(row, WorkflowHistory.SYSTEM);
                 history.record(row, before, WorkflowHistory.SYSTEM);
                 history.publishStatusChange(row, SCHEDULED, WorkflowHistory.SYSTEM);
                 promoted++;
@@ -1120,9 +1139,14 @@ public class ProductRelease {
 
         // Commission for intermediated channels.
         boolean intermediated = split(row.getChannels()).stream().anyMatch(INTERMEDIATED::contains);
+        // NS-01 / NS-12: an approved rule counts, including one approved for this draft configuration (by its stable
+        // reference) that activates when it is released. A rule still waiting for approval does not.
         List<Map<String, Object>> commission = jdbc.queryForList("select id, intermediary_type, initial_rate_percent,"
-                + " renewal_rate_percent, effective_from from dist_commission_rule where product = ? order by"
-                + " intermediary_type, effective_from desc", targetProduct(row));
+                + " renewal_rate_percent, effective_from from dist_commission_rule where (product = ? or config_ref = ?)"
+                + " and status in ('APPROVED', 'ACTIVE') order by intermediary_type, effective_from desc",
+                targetProduct(row), row.getRef());
+        Integer waitingRules = jdbc.queryForObject("select count(*) from dist_commission_rule where (product = ? or"
+                + " config_ref = ?) and status = 'PENDING_APPROVAL'", Integer.class, targetProduct(row), row.getRef());
         ArrayNode commissionNode = manifest.putArray("commission");
         commission.forEach(c -> commissionNode.addObject().put("rule", String.valueOf(c.get("id")))
                 .put("type", String.valueOf(c.get("intermediary_type")))
@@ -1131,7 +1155,10 @@ public class ProductRelease {
         items.add(new CheckItem("commission", "Commission rules", !intermediated || !commission.isEmpty(), intermediated,
                 !intermediated ? "Not sold through intermediaries"
                         : commission.isEmpty() ? "Sold through an intermediary channel but " + targetProduct(row)
-                                + " has no commission rule"
+                                + " has no approved commission rule"
+                                + (waitingRules != null && waitingRules > 0 ? " (" + waitingRules
+                                        + " waiting for approval)" : "; add one for " + row.getRef()
+                                        + " under Distribution > Commission rules")
                         : commission.size() + " commission rule(s) for " + targetProduct(row)));
 
         // Reinsurance (information: treaty terms are decision D09).
@@ -1363,6 +1390,9 @@ public class ProductRelease {
         row.setWithdrawnBy(null);
         row.setWithdrawnAt(null);
         row.setStatus(due ? ACTIVE : SCHEDULED);
+        if (due) {
+            releaseCommissionRules(row, actor);
+        }
         evidence.record(actor, due ? "Released product configuration" : "Scheduled product configuration",
                 "ProductConfiguration", row.getRef(), product.getName() + " – " + tier.getName() + ": cover "
                         + row.getCoverAmount() + ", premium " + row.getPremiumAmount() + " " + row.getFrequency()

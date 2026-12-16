@@ -82,6 +82,19 @@ public class CommissionPaymentBatch {
         this.releasedAt = LocalDateTime.now();
     }
 
+    /** NS-22: the external payment reference the batch was released under; unique. */
+    @Column(name = "payment_reference", unique = true, length = 80)
+    private String paymentReference;
+
+    void released(String actor, String reference) {
+        released(actor);
+        this.paymentReference = reference;
+    }
+
+    public String getPaymentReference() {
+        return paymentReference;
+    }
+
     void settled() {
         this.status = SETTLED;
         this.settledAt = LocalDateTime.now();
