@@ -1,0 +1,142 @@
+package com.nsure.deployment;
+
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import javax.sql.DataSource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.SmartInitializingSingleton;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.actuate.health.Health;
+import org.springframework.boot.actuate.health.HealthIndicator;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Component;
+
+/**
+ * NS-34 (SCRUM-15): declaration consent is evidence, so the database itself must refuse to change or delete it. On
+ * MySQL that is two BEFORE triggers on {@code declaration_consent_log} (migrations 051 and 269). This guard looks for
+ * both once the schema is migrated and before the web server takes traffic: with one missing the application does
+ * not start (unless {@code nsure.consent-evidence.require-guard} is false, when the health check reports DOWN
+ * instead), and the message says what to grant and what to re-run. It also warns when the runtime account could
+ * drop the guards itself (TRIGGER or SUPER), which the least-privilege runtime role must not hold.
+ *
+ * <p>Other databases (the embedded H2 of tests and local demos) have no such triggers: there the read-only entity is
+ * the only control, and the check reports that instead of failing.
+ */
+@Component
+public class ConsentEvidenceGuard implements SmartInitializingSingleton, HealthIndicator {
+
+    static final String TABLE = "declaration_consent_log";
+    static final Map<String, String> GUARDS = Map.of("UPDATE", "trg_consent_log_no_update",
+            "DELETE", "trg_consent_log_no_delete");
+
+    private static final Logger log = LoggerFactory.getLogger(ConsentEvidenceGuard.class);
+
+    private final DataSource dataSource;
+    private final boolean required;
+
+    public ConsentEvidenceGuard(DataSource dataSource,
+            @Value("${nsure.consent-evidence.require-guard:true}") boolean required) {
+        this.dataSource = dataSource;
+        this.required = required;
+    }
+
+    /** What the database enforces for consent evidence right now. */
+    public record Status(boolean mysql, List<String> present, List<String> missing, List<String> runtimePrivileges,
+            String diagnostic) {
+
+        public boolean guarded() {
+            return !mysql || missing.isEmpty();
+        }
+    }
+
+    @Override
+    public void afterSingletonsInstantiated() {
+        Status status = check();
+        if (!status.mysql()) {
+            log.info("Consent evidence: {}", status.diagnostic());
+            return;
+        }
+        if (!status.runtimePrivileges().isEmpty()) {
+            log.warn("Consent evidence: the runtime database account holds {} on this schema and could drop the"
+                    + " immutability guards. Run the application with the least-privilege runtime role"
+                    + " (docs/CONSENT_EVIDENCE_GUARD.md).", status.runtimePrivileges());
+        }
+        if (status.guarded()) {
+            log.info("Consent evidence: {}", status.diagnostic());
+            return;
+        }
+        if (required) {
+            throw new IllegalStateException(status.diagnostic());
+        }
+        log.error("Consent evidence: {} (nsure.consent-evidence.require-guard=false: starting, health is DOWN)",
+                status.diagnostic());
+    }
+
+    @Override
+    public Health health() {
+        Status status = check();
+        Health.Builder builder = status.guarded() ? Health.up() : Health.down();
+        return builder.withDetail("enforcement", !status.mysql() ? "entity only (not MySQL)"
+                        : status.guarded() ? "database triggers" : "MISSING")
+                .withDetail("missing", status.missing())
+                .build();
+    }
+
+    /** Reads the triggers (and the runtime account's privileges) from information_schema. */
+    public Status check() {
+        try (Connection connection = dataSource.getConnection()) {
+            String product = connection.getMetaData().getDatabaseProductName();
+            if (product == null || !product.toLowerCase().contains("mysql")) {
+                return new Status(false, List.of(), List.of(), List.of(), "not MySQL (" + product
+                        + "); consent rows are protected by the read-only entity only.");
+            }
+        } catch (SQLException e) {
+            return new Status(true, List.of(), List.copyOf(GUARDS.values()), List.of(),
+                    "could not read the database to check the consent evidence guards: " + e.getMessage());
+        }
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        Set<String> found = new TreeSet<>();
+        jdbc.query("SELECT TRIGGER_NAME, EVENT_MANIPULATION, ACTION_TIMING FROM information_schema.TRIGGERS"
+                + " WHERE TRIGGER_SCHEMA = DATABASE() AND EVENT_OBJECT_TABLE = ?", rs -> {
+                    String name = rs.getString(1);
+                    String event = rs.getString(2);
+                    if (name.equals(GUARDS.get(event)) && "BEFORE".equalsIgnoreCase(rs.getString(3))) {
+                        found.add(name);
+                    }
+                }, TABLE);
+        List<String> missing = new ArrayList<>();
+        GUARDS.values().stream().sorted().filter(g -> !found.contains(g)).forEach(missing::add);
+        List<String> privileges = runtimePrivileges(jdbc);
+        String diagnostic = missing.isEmpty()
+                ? TABLE + " refuses UPDATE and DELETE (" + String.join(", ", found) + ")."
+                : TABLE + " is missing " + String.join(" and ", missing) + ", so consent evidence could be changed"
+                        + " or deleted. Grant the migrator account TRIGGER on this schema and, because binary logging"
+                        + " is on, either set log_bin_trust_function_creators=1 on the server or have a DBA run the"
+                        + " migration; then re-run the migrate job (changesets 269-consent-evidence-guard-*). See"
+                        + " docs/CONSENT_EVIDENCE_GUARD.md.";
+        return new Status(true, List.copyOf(found), List.copyOf(missing), privileges, diagnostic);
+    }
+
+    /** Privileges of the account this application runs as that would let it drop or replace the guards. */
+    private static List<String> runtimePrivileges(JdbcTemplate jdbc) {
+        try {
+            String grantee = "'" + jdbc.queryForObject("SELECT SUBSTRING_INDEX(CURRENT_USER(), '@', 1)", String.class)
+                    + "'@'" + jdbc.queryForObject("SELECT SUBSTRING_INDEX(CURRENT_USER(), '@', -1)", String.class) + "'";
+            Set<String> held = new TreeSet<>();
+            held.addAll(jdbc.queryForList("SELECT PRIVILEGE_TYPE FROM information_schema.USER_PRIVILEGES"
+                    + " WHERE GRANTEE = ? AND PRIVILEGE_TYPE IN ('TRIGGER', 'SUPER')", String.class, grantee));
+            held.addAll(jdbc.queryForList("SELECT PRIVILEGE_TYPE FROM information_schema.SCHEMA_PRIVILEGES"
+                    + " WHERE GRANTEE = ? AND TABLE_SCHEMA = DATABASE() AND PRIVILEGE_TYPE = 'TRIGGER'", String.class,
+                    grantee));
+            return List.copyOf(held);
+        } catch (RuntimeException e) {
+            return List.of();
+        }
+    }
+}

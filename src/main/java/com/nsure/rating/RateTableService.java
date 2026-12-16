@@ -7,7 +7,6 @@ import com.nsure.reference.RelationshipType;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.text.NumberFormat;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -770,11 +769,9 @@ public class RateTableService {
         return value.setScale(2, RoundingMode.HALF_UP);
     }
 
+    /** Money as every other screen shows it, "BWP 1,250" (NS-34): never the bare "P" symbol. */
     private static String pula(BigDecimal value) {
-        NumberFormat format = NumberFormat.getNumberInstance(Locale.ENGLISH);
-        format.setMinimumFractionDigits(value.stripTrailingZeros().scale() > 0 ? 2 : 0);
-        format.setMaximumFractionDigits(2);
-        return "P" + format.format(value);
+        return com.nsure.common.Money.display(value);
     }
 
     private static String blank(String value) {

@@ -76,7 +76,7 @@ class RateTableApiTest {
                 .andExpect(jsonPath("$.versions[0].createdBy").value("configurator"))
                 .andExpect(jsonPath("$.versions[0].changeSummary").value(Matchers.containsString("Version v1 → v2")))
                 .andExpect(jsonPath("$.versions[0].changeSummary")
-                        .value(Matchers.containsString("Added Main Insured 18–39: cover P90,000, P60")))
+                        .value(Matchers.containsString("Added Main Insured 18–39: cover BWP 90,000, BWP 60")))
                 .andExpect(jsonPath("$.versions[1].status").value("PUBLISHED"));
 
         mockMvc.perform(post("/admin/rate-tables/RT-00004/versions/2/submit").with(signedIn("configurator", "password")))

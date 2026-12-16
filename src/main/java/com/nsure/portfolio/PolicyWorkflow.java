@@ -932,6 +932,11 @@ public class PolicyWorkflow {
 
     // ── helpers ───────────────────────────────────────────────────────────────────────────────────
 
+    /** The policy's paid-to date, from the premium ledger: the same date the policy account shows (NS-33). */
+    public java.time.LocalDate paidTo(InsurancePolicy policy) {
+        return billing.paidTo(policy);
+    }
+
     public InsurancePolicy policy(String ref) {
         InsurancePolicy policy = em.createQuery("select p from InsurancePolicy p where p.ref = :ref", InsurancePolicy.class)
                 .setParameter("ref", ref)

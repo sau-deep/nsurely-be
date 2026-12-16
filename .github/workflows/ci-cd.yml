@@ -42,6 +42,38 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # NS-34 (SCRUM-15): the consent-evidence migration on stock MySQL 8 (binary logging on by default). Checks that a
+  # migrator without the trigger privilege fails the migration and the start-up guard, and that a valid setup
+  # rejects UPDATE and DELETE of consent evidence. Uses throwaway schemas and accounts in the service container.
+  mysql-migration:
+    name: MySQL 8 migration (consent evidence guard)
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Consent evidence guard on MySQL 8 with binary logging
+        env:
+          NSURE_IT_MYSQL_URL: jdbc:mysql://127.0.0.1:3306/
+          NSURE_IT_MYSQL_ADMIN_USER: root
+          NSURE_IT_MYSQL_ADMIN_PASSWORD: root
+        run: mvn -B test -Dtest='ConsentEvidenceGuard*Test' -Dsurefire.failIfNoSpecifiedTests=false
+
   deploy:
     name: Deploy this service
     needs: build

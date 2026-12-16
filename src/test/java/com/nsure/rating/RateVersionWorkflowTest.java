@@ -98,7 +98,7 @@ class RateVersionWorkflowTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.changedRows").value(1))
                 .andExpect(jsonPath("$.issues").isEmpty())
-                .andExpect(jsonPath("$.diff[0]").value("Main Insured 40–44: P25.90 → P26.81 (+3.5 %)"))
+                .andExpect(jsonPath("$.diff[0]").value("Main Insured 40–44: BWP 25.90 → BWP 26.81 (+3.5 %)"))
                 .andReturn().getResponse().getContentAsString();
         // E-18: nothing was written by the dry run.
         mockMvc.perform(get("/admin/rate-tables/RT-00104").with(signedIn("actuary", "password")))

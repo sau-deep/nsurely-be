@@ -589,14 +589,9 @@ public class PremiumCollectionService {
                 : mandate.institution() + " wallet";
     }
 
-    /** Paid to, from the ledger: the day before the first unsettled instalment, else before the next due date. */
+    /** Paid to: the one calculation the policy account and the claim's event-cover view show too (NS-33). */
     private LocalDate paidTo(InsurancePolicy policy) {
-        if (PolicyWorkflow.PENDING_PAYMENT.equals(policy.getStatus())) {
-            return null;
-        }
-        LocalDate unsettled = billing.firstUnsettledStart(policy.getRef());
-        LocalDate next = unsettled != null ? unsettled : policy.getNextPremiumDue();
-        return next == null ? null : next.minusDays(1);
+        return billing.paidTo(policy);
     }
 
     private static BigDecimal premium(InsurancePolicy policy) {
