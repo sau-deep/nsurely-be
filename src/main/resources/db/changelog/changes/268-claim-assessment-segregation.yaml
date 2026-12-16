@@ -1,0 +1,65 @@
+databaseChangeLog:
+  # Nsure 09 (NS-23 to NS-26): claims assessment, payee verification and payout segregation.
+  - changeSet:
+      id: 268-claim-assessment-record
+      author: nsure
+      comment: >-
+        NS-25: a recommendation carries the assessor's note and the amount they recommend; NS-26: when a claim was
+        referred to a higher authority, so the referral is dated in the queue and the history.
+      changes:
+        - addColumn:
+            tableName: ins_claim
+            columns:
+              - column: {name: assessment_note, type: varchar(1000)}
+              - column: {name: recommended_amount, type: 'decimal(19,2)'}
+              - column: {name: referred_at, type: datetime}
+  - changeSet:
+      id: 268-claim-evidence-waiver-ceiling
+      author: nsure
+      changes:
+        - sql:
+            comment: >-
+              NS-24: mandatory claim evidence may be waived (approved without it, with a reason) only for a payout up to
+              this amount. Above it the documents must be on file before the claim is recommended or approved.
+            sql: |
+              INSERT INTO operational_control
+                (control_key, name, description, control_type, enabled, numeric_value, fail_mode, min_value, max_value, requires_reason)
+              SELECT 'claim.evidence_waiver_ceiling', 'Claim evidence waiver ceiling',
+                     'Mandatory claim evidence may be waived with a reason only for a payout up to this amount; above it the documents must be on file.',
+                     'THRESHOLD', TRUE, 10000.00, 'CLOSED', 0, 1000000, TRUE
+              WHERE NOT EXISTS (SELECT 1 FROM operational_control WHERE control_key = 'claim.evidence_waiver_ceiling');
+  - changeSet:
+      id: 268-claim-four-eyes-baseline
+      author: nsure
+      changes:
+        - sql:
+            comment: >-
+              NS-23: the demo and QA baseline has claim four-eyes on. Where it was switched off, it is switched back on
+              and the change is kept in the control's history like any other.
+            sql: |
+              INSERT INTO operational_control_history
+                (control_key, previous_enabled, new_enabled, previous_value, new_value, changed_by, changed_at, reason)
+              SELECT 'claim.four_eyes', FALSE, TRUE, NULL, NULL, u.id, CURRENT_TIMESTAMP,
+                     'Nsure 09 baseline: claim four-eyes is on in demo and QA'
+              FROM operational_control c, app_user u
+              WHERE c.control_key = 'claim.four_eyes' AND c.enabled = FALSE AND u.username = 'admin';
+              UPDATE operational_control SET enabled = TRUE
+              WHERE control_key = 'claim.four_eyes' AND enabled = FALSE;
+  - changeSet:
+      id: 268-claim-referral-queue
+      author: nsure
+      changes:
+        - sql:
+            comment: >-
+              NS-26: a recommendation referred to a higher authority leaves the ordinary approval queue and waits in
+              its own queue for an approver whose claim approval limit covers it.
+            sql: |
+              INSERT INTO wf_definition (code, name, team, sla_hours, steps, version_no, priority, roles, required_evidence)
+              SELECT 'CLAIM_REFERRAL', 'Claim referred to a higher authority', 'Claims', 8,
+                     'Read the referral reason and the assessment > An approver whose limit covers the payout approves or rejects',
+                     1, 'HIGH', 'APPROVE_CLAIM', 'Mandatory claim evidence for the product'
+              WHERE NOT EXISTS (SELECT 1 FROM wf_definition WHERE code = 'CLAIM_REFERRAL');
+              INSERT INTO wf_definition_version (code, version_no, name, team, sla_hours, priority, steps, entry_criteria, roles, authority_limit, required_evidence, changed_by, changed_at)
+              SELECT code, version_no, name, team, sla_hours, priority, steps, entry_criteria, roles, authority_limit, required_evidence, 'system', CURRENT_TIMESTAMP
+              FROM wf_definition d WHERE d.code = 'CLAIM_REFERRAL'
+                AND NOT EXISTS (SELECT 1 FROM wf_definition_version v WHERE v.code = 'CLAIM_REFERRAL');

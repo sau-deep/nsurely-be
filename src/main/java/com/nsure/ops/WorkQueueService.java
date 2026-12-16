@@ -63,7 +63,7 @@ public class WorkQueueService {
      * approval screen across the modules (SH10 workspace).
      */
     private static final Set<String> APPROVALS = Set.of("ENDORSEMENT", "BENEFIT", "CARE_CASH", "SCHEME_EVENT",
-            "GROUP_QUOTE", "CLAIM_DECISION", "MANUAL_JOURNAL", "TREATY", "TEMPLATE", "ACCESS_APPROVAL", "PARTY_MERGE",
+            "GROUP_QUOTE", "CLAIM_DECISION", "CLAIM_REFERRAL", "MANUAL_JOURNAL", "TREATY", "TEMPLATE", "ACCESS_APPROVAL", "PARTY_MERGE",
             "CONTACT_CHANGE");
 
     /**
@@ -174,8 +174,15 @@ public class WorkQueueService {
                             "Evidence Pending", "Chase the requested evidence")),
             source("CLAIM_DECISION", "claims", "select record_ref as ref, customer_name as subject, product as detail,"
                     + " lodged_at as opened, status, policy_ref as contract_ref, recommended_by as maker from ins_claim"
-                    + " where status = 'Recommended'", List.of("APPROVE_CLAIM", "REJECT_CLAIM"),
+                    + " where status = 'Recommended' and referred_limit is null", List.of("APPROVE_CLAIM", "REJECT_CLAIM"),
                     Map.of("Recommended", "Approve or reject the recommendation")),
+            // NS-26: a recommendation referred to a higher authority waits here for an approver whose claim approval
+            // limit covers it (canAct); the approver who referred it and the assessor cannot take it.
+            source("CLAIM_REFERRAL", "claims", "select record_ref as ref, customer_name as subject, referral_note as"
+                    + " detail, coalesce(referred_at, lodged_at) as opened, status, policy_ref as contract_ref,"
+                    + " recommended_by as maker, referred_by as referred_by, referred_limit as claim_authority from"
+                    + " ins_claim where status = 'Recommended' and referred_limit is not null", List.of("APPROVE_CLAIM"),
+                    Map.of("Recommended", "Referred to a higher authority: approve or reject within your limit")),
             source("CLAIM_PAYOUT", "claims", "select record_ref as ref, customer_name as subject, product as detail,"
                     + " lodged_at as opened, status, policy_ref as contract_ref from ins_claim where status in"
                     + " ('Approved', 'Payout Sent', 'Payout Failed')", List.of("SETTLE_CLAIM"),
@@ -229,6 +236,14 @@ public class WorkQueueService {
     private final ServiceDeskService serviceDesk;
     private final Outbox outbox;
     private final EvidenceChain audit;
+
+    private com.nsure.security.approval.ApprovalAuthorityService claimLimits;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void claimLimits(@org.springframework.context.annotation.Lazy
+            com.nsure.security.approval.ApprovalAuthorityService claimLimits) {
+        this.claimLimits = claimLimits;
+    }
 
     public WorkQueueService(JdbcTemplate jdbc, PlatformSecurityContext security, AppUserRepository users,
             ServiceDeskService serviceDesk, Outbox outbox, EvidenceChain audit) {
@@ -461,6 +476,11 @@ public class WorkQueueService {
                 view.put("authorityLimit", d.get("authorityLimit"));
                 view.put("requiredEvidence", WorkflowRules.list(d.get("requiredEvidence")));
                 view.put("amount", r.get("amount"));
+                if (r.get("claimAuthority") != null) {
+                    // NS-26: the claim approval authority a referred claim needs, and who referred it.
+                    view.put("claimAuthority", r.get("claimAuthority"));
+                    view.put("referredBy", r.get("referredBy"));
+                }
                 items.add(new Item(key, source.workflow(), ref, source, source.actors().apply(r),
                         (String) r.get("maker"), view));
             }
@@ -501,6 +521,20 @@ public class WorkQueueService {
     private boolean canAct(AppUser user, Item item) {
         if (item.maker() != null && item.maker().equalsIgnoreCase(user.getUsername())) {
             return false;
+        }
+        // NS-26: a claim referred to a higher authority is for an approver whose claim approval limit covers it, not
+        // for whoever referred it.
+        Object claimAuthority = item.view().get("claimAuthority");
+        if (claimAuthority != null) {
+            if (user.getUsername().equalsIgnoreCase(String.valueOf(item.view().get("referredBy")))) {
+                return false;
+            }
+            java.math.BigDecimal needed = new java.math.BigDecimal(claimAuthority.toString());
+            java.util.Optional<java.math.BigDecimal> limit = claimLimits == null ? java.util.Optional.empty()
+                    : claimLimits.limitFor(user);
+            if (limit.isPresent() && needed.compareTo(limit.get()) > 0) {
+                return false;
+            }
         }
         // NS-SH10-001: the definition's roles, when named, limit who may act on the step.
         if (!WorkflowRules.inRoles(user, item.view().get("roles"))) {

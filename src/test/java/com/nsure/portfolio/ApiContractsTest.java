@@ -46,6 +46,13 @@ class ApiContractsTest {
 
     private static final String EVIDENCE = "\"evidenceOverrideReason\":\"Certificate seen at the branch; copy to follow\"";
 
+    /** Evidence is waived on payouts of any size here; the waiver ceiling (NS-24) is tested in ClaimSegregationApiTest. */
+    @org.junit.jupiter.api.BeforeEach
+    void waiveEvidenceOnAnyPayout() {
+        jdbc.update("update operational_control set numeric_value = 1000000"
+                + " where control_key = 'claim.evidence_waiver_ceiling'");
+    }
+
     @Test
     void issueWithoutAnIdempotencyKeyIsRefusedAndARepeatIssuesOnce() throws Exception {
         String customer = customer("Tebogo Contract", "tebogocontract");
@@ -114,7 +121,7 @@ class ApiContractsTest {
                 .andExpect(jsonPath("$.status").value("Evidence Pending"))
                 .andExpect(jsonPath("$.actions[0]").value("evidence-received"));
         // Nothing is assessed while the claim waits for its evidence.
-        mockMvc.perform(json(post("/portfolio/claims/" + claim + "/assess"), "assessor", "{}").header("If-Match", String.valueOf(version(claim))))
+        mockMvc.perform(json(post("/portfolio/claims/" + claim + "/assess"), "assessor", "{\"note\":\"" + com.nsure.testsupport.Claims.NOTE + "\",\"recommendedAmount\":1000}").header("If-Match", String.valueOf(version(claim))))
                 .andExpect(status().isUnprocessableEntity());
         mockMvc.perform(json(post("/portfolio/claims/" + claim + "/evidence-received"), "assessor",
                         "{\"note\":\"Certified copy received at the branch\"}").header("If-Match", String.valueOf(version(claim))))
@@ -209,9 +216,14 @@ class ApiContractsTest {
 
     private String assessedClaim(String name, String username) throws Exception {
         String claim = lodgedClaim(name, username);
-        mockMvc.perform(json(post("/portfolio/claims/" + claim + "/assess"), "assessor", "{}").header("If-Match", String.valueOf(version(claim))))
+        mockMvc.perform(json(post("/portfolio/claims/" + claim + "/assess"), "assessor", "{\"note\":\""
+                        + com.nsure.testsupport.Claims.NOTE + "\",\"recommendedAmount\":"
+                        + com.nsure.testsupport.Claims.mostPayable(mockMvc, claim) + "}")
+                        .header("If-Match", String.valueOf(version(claim))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("Recommended"));
+        // NS-23: admin entered the beneficiary's account; someone else verifies it before approval.
+        com.nsure.testsupport.Claims.verifyPayee(mockMvc, claim, "assessor2").andExpect(status().isOk());
         return claim;
     }
 
