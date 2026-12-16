@@ -32,24 +32,35 @@ public class DistributionService {
 
     private static final Set<String> TYPES = Set.of(Intermediary.AGENT, Intermediary.BROKER);
     private static final Set<String> STATUSES = Set.of(Intermediary.ACTIVE, Intermediary.SUSPENDED, Intermediary.LAPSED);
-    private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
     private final EntityManager em;
     private final PlatformSecurityContext security;
     private final Outbox outbox;
     private final boolean transferApproval;
     private final Set<String> paymentHold;
+    private final ChannelEligibility eligibility;
+    private final boolean paymentSegregation;
 
     public DistributionService(EntityManager em, PlatformSecurityContext security, Outbox outbox,
+            ChannelEligibility eligibility,
             @org.springframework.beans.factory.annotation.Value("${nsure.distribution.transfer-approval:true}")
             boolean transferApproval,
             @org.springframework.beans.factory.annotation.Value("${nsure.distribution.payment-hold-statuses:SUSPENDED}")
-            String paymentHold) {
+            String paymentHold,
+            @org.springframework.beans.factory.annotation.Value("${nsure.distribution.payment-segregation:true}")
+            boolean paymentSegregation) {
         this.em = em;
         this.security = security;
         this.outbox = outbox;
+        this.eligibility = eligibility;
         this.transferApproval = transferApproval;
         this.paymentHold = statuses(paymentHold);
+        this.paymentSegregation = paymentSegregation;
+    }
+
+    /** NS-22: whether issuer, approver and payer must be different people and a payment needs a reference. */
+    boolean paymentSegregation() {
+        return paymentSegregation;
     }
 
     static Set<String> statuses(String csv) {
@@ -152,64 +163,6 @@ public class DistributionService {
         return view(row, openAssignments(row), unstatemented(row));
     }
 
-    // ── commission rules ──────────────────────────────────────────────────────────────────────────
-
-    @Transactional(readOnly = true)
-    public List<DistributionViews.CommissionRuleView> rules() {
-        user("READ_DISTRIBUTION");
-        List<CommissionRule> rules = em.createQuery("select r from CommissionRule r"
-                + " order by r.product asc, r.intermediaryType asc, r.effectiveFrom desc", CommissionRule.class)
-                .getResultList();
-        LocalDate today = com.nsure.common.BusinessTime.today();
-        Map<String, Long> current = new HashMap<>();
-        for (CommissionRule rule : rules) {
-            if (!rule.getEffectiveFrom().isAfter(today)) {
-                current.putIfAbsent(rule.getProduct() + "|" + rule.getIntermediaryType(), rule.getId());
-            }
-        }
-        return rules.stream()
-                .map(r -> new DistributionViews.CommissionRuleView(r.getId(), r.getProduct(), r.getIntermediaryType(),
-                        r.getInitialRatePercent(), r.getRenewalRatePercent(), r.getEffectiveFrom(),
-                        r.getId().equals(current.get(r.getProduct() + "|" + r.getIntermediaryType())),
-                        r.getCreatedBy(), r.getCreatedAt()))
-                .toList();
-    }
-
-    @Transactional
-    public DistributionViews.CommissionRuleView createRule(JsonNode body) {
-        AppUser user = user("MANAGE_DISTRIBUTION");
-        String product = required(body, "product", 100);
-        Long products = em.createQuery("select count(p) from InsuranceProduct p where p.name = :name", Long.class)
-                .setParameter("name", product)
-                .getSingleResult();
-        if (products == 0) {
-            throw new IllegalArgumentException("Unknown product " + product + ".");
-        }
-        String type = upper(required(body, "intermediaryType", 20));
-        if (!TYPES.contains(type)) {
-            throw new IllegalArgumentException("Intermediary type must be AGENT or BROKER.");
-        }
-        BigDecimal initial = percent(body, "initialRatePercent");
-        BigDecimal renewal = percent(body, "renewalRatePercent");
-        LocalDate from = body.hasNonNull("effectiveFrom") ? date(body, "effectiveFrom", true) : com.nsure.common.BusinessTime.today();
-        Long clash = em.createQuery("select count(r) from CommissionRule r where r.product = :product"
-                        + " and r.intermediaryType = :type and r.effectiveFrom = :from", Long.class)
-                .setParameter("product", product)
-                .setParameter("type", type)
-                .setParameter("from", from)
-                .getSingleResult();
-        if (clash > 0) {
-            throw new ConflictException("A " + type + " rule for " + product + " already starts on " + from
-                    + ". Rules are not edited; add one from a later date.");
-        }
-        CommissionRule rule = new CommissionRule(product, type, initial, renewal, from, user.getUsername());
-        em.persist(rule);
-        em.flush();
-        CommissionRule inForce = CommissionEventHandler.ruleInForce(em, product, type, com.nsure.common.BusinessTime.today()).orElse(null);
-        return new DistributionViews.CommissionRuleView(rule.getId(), product, type, initial, renewal, from,
-                inForce != null && inForce.getId().equals(rule.getId()), rule.getCreatedBy(), rule.getCreatedAt());
-    }
-
     // ── policy assignments ────────────────────────────────────────────────────────────────────────
 
     @Transactional(readOnly = true)
@@ -266,23 +219,38 @@ public class DistributionService {
                 throw new IllegalArgumentException("A transfer cannot start before the current assignment ("
                         + old.getEffectiveFrom() + ").");
             }
-            if (transferApproval) {
-                // AT-SH06-03: a portfolio transfer applies only once a second person approves it, from its date.
-                if (!em.createQuery("select a.id from PolicyAssignment a where a.policyRef = :ref and a.status = :pending",
-                                Long.class)
-                        .setParameter("ref", policyRef).setParameter("pending", PolicyAssignment.PENDING)
-                        .setMaxResults(1).getResultList().isEmpty()) {
-                    throw new ConflictException("A transfer of " + policyRef + " is already waiting for approval.");
-                }
-                PolicyAssignment pending = PolicyAssignment.pendingTransfer(policyRef, intermediary, from,
-                        optional(body, "reason", 500), user.getUsername());
-                em.persist(pending);
-                return view(pending, policy);
+        }
+        // NS-21: the product must be sold through intermediaries on the assignment's date. Otherwise the assignment
+        // is only an exception with a reason, which a second person approves; until then it earns no commission.
+        ChannelEligibility.Result channel = eligibility.check(intermediary, policy.getProduct(), policy.getTier(), from);
+        String exceptionReason = optional(body, "exceptionReason", 500);
+        if (!channel.eligible() && exceptionReason == null) {
+            throw new IllegalArgumentException(channel.note() + " Assigning " + policyRef + " to "
+                    + intermediary.getName() + " needs an exception: give exceptionReason, and someone else approves"
+                    + " it before any commission accrues.");
+        }
+        if (!channel.eligible() || (current.isPresent() && transferApproval)) {
+            // AT-SH06-03 / NS-21: a transfer, or a channel exception, applies only once a second person approves it.
+            if (!em.createQuery("select a.id from PolicyAssignment a where a.policyRef = :ref and a.status = :pending",
+                            Long.class)
+                    .setParameter("ref", policyRef).setParameter("pending", PolicyAssignment.PENDING)
+                    .setMaxResults(1).getResultList().isEmpty()) {
+                throw new ConflictException("An assignment of " + policyRef + " is already waiting for approval.");
             }
-            old.end(from);
+            PolicyAssignment pending = channel.eligible()
+                    ? PolicyAssignment.pendingTransfer(policyRef, intermediary, from, optional(body, "reason", 500),
+                            user.getUsername()).channelChecked(channel.basis(), channel.note())
+                    : PolicyAssignment.pendingException(policyRef, intermediary, from, exceptionReason, channel.note(),
+                            user.getUsername());
+            em.persist(pending);
+            return view(pending, policy);
+        }
+        if (current.isPresent()) {
+            current.get().end(from);
             em.flush();
         }
-        PolicyAssignment row = new PolicyAssignment(policyRef, intermediary, from, user.getUsername());
+        PolicyAssignment row = new PolicyAssignment(policyRef, intermediary, from, user.getUsername())
+                .channelChecked(channel.basis(), channel.note());
         em.persist(row);
         return view(row, policy);
     }
@@ -293,11 +261,11 @@ public class DistributionService {
         AppUser user = user("MANAGE_DISTRIBUTION");
         PolicyAssignment pending = em.find(PolicyAssignment.class, id);
         if (pending == null || !PolicyAssignment.PENDING.equals(pending.getStatus())) {
-            throw new ConflictException("Assignment " + id + " is not a transfer waiting for approval.");
+            throw new ConflictException("Assignment " + id + " is not waiting for approval.");
         }
         if (user.getUsername().equalsIgnoreCase(pending.getAssignedBy())) {
-            throw new com.nsure.security.exception.NoAuthorizationException("You asked for this transfer; someone else"
-                    + " must decide it.");
+            throw new com.nsure.security.exception.NoAuthorizationException("You asked for this "
+                    + (pending.isChannelException() ? "exception" : "transfer") + "; someone else must decide it.");
         }
         InsurancePolicy policy = policies(Set.of(pending.getPolicyRef())).get(pending.getPolicyRef());
         if (!approve) {
@@ -305,9 +273,19 @@ public class DistributionService {
             return view(pending, policy);
         }
         Intermediary to = pending.getIntermediary();
-        if (!to.canTakeBusiness(pending.getEffectiveFrom())) {
+        if (!Intermediary.ACTIVE.equals(to.getStatus()) || !to.canTakeBusiness(pending.getEffectiveFrom())) {
             throw new IllegalArgumentException(to.getName() + "'s appointment cannot take new business on "
                     + pending.getEffectiveFrom() + "; reject the transfer.");
+        }
+        // NS-21: re-checked on approval. A transfer that was eligible when asked for, but whose product no longer sells
+        // through intermediaries, is not approved as an exception by accident.
+        if (!pending.isChannelException()) {
+            ChannelEligibility.Result channel = eligibility.check(to, policy == null ? null : policy.getProduct(),
+                    policy == null ? null : policy.getTier(), pending.getEffectiveFrom());
+            if (!channel.eligible()) {
+                throw new IllegalArgumentException(channel.note() + " Reject this transfer; it can be asked for again"
+                        + " as an exception with a reason.");
+            }
         }
         em.createQuery("select a from PolicyAssignment a where a.openPolicyRef = :ref", PolicyAssignment.class)
                 .setParameter("ref", pending.getPolicyRef()).getResultStream().forEach(old -> {
@@ -356,7 +334,16 @@ public class DistributionService {
         if (why != null) {
             throw new IllegalArgumentException(why);
         }
-        em.persist(new PolicyAssignment(policyRef, intermediary(ref), from, actor));
+        Intermediary seller = intermediary(ref);
+        InsurancePolicy policy = policies(Set.of(policyRef)).get(policyRef);
+        // NS-21: a sale through an intermediary needs a product sold through intermediaries on the issue date.
+        ChannelEligibility.Result channel = eligibility.check(seller, policy == null ? null : policy.getProduct(),
+                policy == null ? null : policy.getTier(), from);
+        if (!channel.eligible()) {
+            throw new IllegalArgumentException(channel.note() + " The policy cannot be issued under "
+                    + seller.getName() + ".");
+        }
+        em.persist(new PolicyAssignment(policyRef, seller, from, actor).channelChecked(channel.basis(), channel.note()));
     }
 
     // ── commission ledger and statements ──────────────────────────────────────────────────────────
@@ -394,10 +381,13 @@ public class DistributionService {
         return rows.stream().map(s -> view(s, lines.getOrDefault(s.getId(), List.of()))).toList();
     }
 
-    /** Puts every accrued line of one intermediary (clawbacks included) on one net statement. */
+    /**
+     * Puts every accrued line of one intermediary (clawbacks included) on one net statement. NS-22: preparing a
+     * statement is its own authority; the issuer can neither approve nor pay it.
+     */
     @Transactional
     public DistributionViews.StatementView issueStatement(JsonNode body) {
-        AppUser user = user("PAY_COMMISSION");
+        AppUser user = user("ISSUE_COMMISSION_STATEMENT");
         Intermediary intermediary = intermediary(required(body, "intermediaryRef", 20));
         List<Commission> lines = em.createQuery("select c from Commission c where c.intermediary = :intermediary"
                         + " and c.status = :accrued and c.statement is null order by c.id asc", Commission.class)
@@ -443,8 +433,8 @@ public class DistributionService {
      */
     @Transactional
     public DistributionViews.StatementView approveStatement(String ref) {
-        AppUser user = user("PAY_COMMISSION");
-        CommissionStatement statement = statementByRef(ref);
+        AppUser user = user("APPROVE_COMMISSION_STATEMENT");
+        CommissionStatement statement = lockedStatement(ref);
         if (!CommissionStatement.ISSUED.equals(statement.getStatus())) {
             throw new ConflictException("Statement " + ref + " is " + statement.getStatus().toLowerCase(Locale.ROOT)
                     .replace('_', ' ') + "; only an issued statement can be approved.");
@@ -474,18 +464,66 @@ public class DistributionService {
                 .setParameter("statement", statement).getResultStream().map(DistributionService::view).toList();
     }
 
-    /** Pays an issued statement once; a paid statement is never changed and a negative net is recovered, not paid. */
+    /**
+     * {paymentReference}: pays an approved statement once under the external payment reference (NS-22). The payer is
+     * neither its issuer nor its approver. The statement is locked while it is posted; repeating the payment with the
+     * same reference returns the paid statement and posts nothing, and any other reference for a paid statement, or a
+     * reference already used, is refused. A negative net is recovered, not paid.
+     */
     @Transactional
-    public DistributionViews.StatementView payStatement(String ref) {
+    public DistributionViews.StatementView payStatement(String ref, JsonNode body) {
         AppUser user = user("PAY_COMMISSION");
-        return payStatement(statementByRef(ref), user.getUsername());
+        String reference = optional(body, "paymentReference", 80);
+        if (reference == null && paymentSegregation) {
+            throw new com.nsure.common.exception.InvalidFieldException("paymentReference", "Give the bank or EFT"
+                    + " reference the commission was paid under.");
+        }
+        CommissionStatement statement = lockedStatement(ref);
+        if (CommissionStatement.PAID.equals(statement.getStatus()) && reference != null
+                && reference.equals(statement.getPaymentReference())) {
+            return view(statement, lines(statement));
+        }
+        return payStatement(statement, user.getUsername(), reference);
     }
 
-    /** Pays one approved statement (single payment or a released payment batch); publishes CommissionPaid. */
-    DistributionViews.StatementView payStatement(CommissionStatement statement, String actor) {
+    CommissionStatement lockedStatement(String ref) {
+        // Read under the row lock (and refreshed, in case it was already loaded), so concurrent approve/pay calls
+        // on one statement are serialised and each sees the previous outcome.
+        CommissionStatement statement = em.createQuery("select s from CommissionStatement s where s.ref = :ref",
+                        CommissionStatement.class)
+                .setParameter("ref", ref).setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+                .getResultStream().findFirst()
+                .orElseThrow(() -> new NotFoundException("Statement " + ref + " not found"));
+        em.refresh(statement);
+        return statement;
+    }
+
+    /**
+     * Pays one approved statement (single payment or a released payment batch) under {@code reference}; publishes
+     * CommissionPaid. NS-22: the payer is neither the issuer nor the approver.
+     */
+    DistributionViews.StatementView payStatement(CommissionStatement statement, String actor, String reference) {
         String ref = statement.getRef();
         if (CommissionStatement.PAID.equals(statement.getStatus())) {
-            throw new ConflictException("Statement " + ref + " is already paid and cannot be changed.");
+            throw new ConflictException("Statement " + ref + " is already paid"
+                    + (statement.getPaymentReference() == null ? "" : " under " + statement.getPaymentReference())
+                    + " and cannot be paid again.");
+        }
+        if (paymentSegregation) {
+            if (actor.equalsIgnoreCase(statement.getIssuedBy())) {
+                throw new com.nsure.security.exception.NoAuthorizationException("You issued statement " + ref
+                        + "; someone who neither issued nor approved it must pay it.");
+            }
+            if (actor.equalsIgnoreCase(statement.getApprovedBy())) {
+                throw new com.nsure.security.exception.NoAuthorizationException("You approved statement " + ref
+                        + "; someone who neither issued nor approved it must pay it.");
+            }
+        }
+        if (reference != null && !em.createQuery("select s.id from CommissionStatement s where s.paymentReference = :r"
+                        + " and s.id <> :id", Long.class).setParameter("r", reference).setParameter("id", statement.getId())
+                .setMaxResults(1).getResultList().isEmpty()) {
+            throw new ConflictException("Payment reference " + reference + " is already recorded on another statement;"
+                    + " a payment is posted once.");
         }
         if (statement.getNetAmount().signum() < 0) {
             throw new IllegalArgumentException("Statement " + ref + " nets to " + statement.getNetAmount().toPlainString()
@@ -501,11 +539,12 @@ public class DistributionService {
                 .setParameter("statement", statement)
                 .getResultList();
         lines.forEach(Commission::paid);
-        statement.paid(actor);
+        statement.paid(actor, reference);
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("statementRef", statement.getRef());
         data.put("intermediaryRef", statement.getIntermediary().getRef());
         data.put("amount", statement.getNetAmount().toPlainString());
+        data.put("paymentReference", reference == null ? "" : reference);
         outbox.publish(Events.COMMISSION_PAID, statement.getRef(), data, actor);
         return view(statement, lines.stream().map(DistributionService::view).toList());
     }
@@ -577,7 +616,8 @@ public class DistributionService {
         return new DistributionViews.AssignmentView(a.getId(), a.getPolicyRef(),
                 policy == null ? null : policy.getCustomerName(), policy == null ? null : policy.getProduct(),
                 i.getRef(), i.getName(), i.getType(), a.getEffectiveFrom(), a.getEndedOn(), a.isOpen(),
-                a.getAssignedBy(), a.getAssignedAt(), a.getStatus(), a.getApprovedBy(), a.getTransferReason());
+                a.getAssignedBy(), a.getAssignedAt(), a.getStatus(), a.getApprovedBy(), a.getTransferReason(),
+                a.getChannelCheck(), a.getChannelNote());
     }
 
     static DistributionViews.StatementView statementView(CommissionStatement s,
@@ -600,7 +640,7 @@ public class DistributionService {
         return new DistributionViews.StatementView(s.getRef(), s.getIntermediary().getRef(),
                 s.getIntermediary().getName(), s.getNetAmount(), s.getLineCount(), s.getStatus(), s.getIssuedBy(),
                 s.getIssuedAt(), s.getPaidBy(), s.getPaidAt(), lines, s.getApprovedBy(), s.getApprovedAt(),
-                s.getCarriedFromRef(), s.getCarriedAmount(), s.getBatchRef());
+                s.getCarriedFromRef(), s.getCarriedAmount(), s.getBatchRef(), s.getPaymentReference());
     }
 
     private static String required(JsonNode body, String field, int max) {
@@ -635,23 +675,6 @@ public class DistributionService {
         } catch (DateTimeParseException ex) {
             throw new IllegalArgumentException(field + " must be a date (yyyy-MM-dd).");
         }
-    }
-
-    private static BigDecimal percent(JsonNode body, String field) {
-        String value = required(body, field, 20);
-        BigDecimal rate;
-        try {
-            rate = new BigDecimal(value);
-        } catch (NumberFormatException ex) {
-            throw new IllegalArgumentException(field + " must be a number.");
-        }
-        if (rate.signum() < 0 || rate.compareTo(HUNDRED) > 0) {
-            throw new IllegalArgumentException(field + " must be between 0 and 100.");
-        }
-        if (rate.stripTrailingZeros().scale() > 2) {
-            throw new IllegalArgumentException(field + " can have at most two decimal places.");
-        }
-        return rate.setScale(2);
     }
 
     private static String upper(String value) {

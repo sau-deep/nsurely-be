@@ -26,6 +26,8 @@ public class CommissionException {
     public static final String NOT_IN_AGREEMENT = "NOT_IN_AGREEMENT";
     /** NS-SH06-004: writing commission plus overrides would exceed the maximum permitted total for the product. */
     public static final String OVER_MAX_RATE = "OVER_MAX_RATE";
+    /** NS-21: the product was not sold through intermediaries on the premium's date and no exception was approved. */
+    public static final String CHANNEL_NOT_ELIGIBLE = "CHANNEL_NOT_ELIGIBLE";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

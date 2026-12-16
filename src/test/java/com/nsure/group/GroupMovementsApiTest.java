@@ -14,7 +14,10 @@ import com.nsure.integration.Events;
 import com.nsure.integration.OutboxEvent;
 import com.nsure.support.ModuleTestUsers;
 import jakarta.persistence.EntityManager;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,8 +28,6 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -41,18 +42,6 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 class GroupMovementsApiTest {
 
     static final String HEADER = "memberKey,firstName,lastName,dateOfBirth,category,salary,action,effectiveDate";
-
-    /**
-     * The scenarios below use fixed 2026 dates. The review window (90 days by default) is widened as those dates age, so
-     * changes from September 2026 on stay inside it and the February and April 2026 changes stay outside it.
-     */
-    static final int RETRO_REVIEW_DAYS = (int) Math.max(90,
-            java.time.temporal.ChronoUnit.DAYS.between(LocalDate.of(2026, 9, 1), LocalDate.now()) + 30);
-
-    @DynamicPropertySource
-    static void retroReviewWindow(DynamicPropertyRegistry registry) {
-        registry.add("nsure.group.census.retro-review-days", () -> RETRO_REVIEW_DAYS);
-    }
 
     @Autowired
     private MockMvc mockMvc;
@@ -112,17 +101,21 @@ class GroupMovementsApiTest {
 
     @Test
     void aBackdatedSalaryChangeIntoAnInvoicedMonthIsBilledAsASupplementaryAdjustment() throws Exception {
-        String scheme = scheme("2026-01-01");
+        // Last month, so the backdated changes stay inside the 90-day review window whatever day the test runs.
+        YearMonth month = YearMonth.from(com.nsure.common.BusinessTime.today()).minusMonths(1);
+        int days = month.lengthOfMonth();
+        String scheme = scheme(month.minusMonths(8).atDay(1).toString());
         category(scheme, "STAFF", "2", "1000000", "0.60");
-        // Two members on cover from 1 September; September is invoiced on the original salaries.
-        commit(upload(scheme, "SB-1", HEADER + "\nS1,Sara,One,1985-01-01,STAFF,120000,JOIN,2026-09-01"
-                + "\nS2,Sipho,Two,1986-01-01,STAFF,60000,JOIN,2026-09-01"));
+        // Two members on cover from the 1st; the month is invoiced on the original salaries.
+        commit(upload(scheme, "SB-1", HEADER + "\nS1,Sara,One,1985-01-01,STAFF,120000,JOIN," + month.atDay(1)
+                + "\nS2,Sipho,Two,1986-01-01,STAFF,60000,JOIN," + month.atDay(1)));
         String invoice = JsonPath.read(ok(post("/group/schemes/" + scheme + "/invoices"), "grpadmin",
-                "{\"period\":\"2026-09\"}").andExpect(jsonPath("$.amount").value(216.0))
+                "{\"period\":\"" + month + "\"}").andExpect(jsonPath("$.amount").value(216.0))
                 .andExpect(jsonPath("$.prorationBasis").value("DAILY"))
                 .andReturn().getResponse().getContentAsString(), "$.ref");
-        // S1's salary rises from 16 September and S2 leaves on 20 September, both after the invoice was issued.
-        String batch = upload(scheme, "SB-2", HEADER + "\nS1,,,,,180000,SALARY,2026-09-16\nS2,,,,,,LEAVE,2026-09-20");
+        // S1's salary rises from the 16th and S2 leaves on the 20th, both after the invoice was issued.
+        String batch = upload(scheme, "SB-2", HEADER + "\nS1,,,,,180000,SALARY," + month.atDay(16)
+                + "\nS2,,,,,,LEAVE," + month.atDay(20));
         String committed = commit(batch);
         String adjustmentRef = JsonPath.read(committed, "$.rows[0].adjustmentRefs");
         assertThat(adjustmentRef).startsWith("GAD-");
@@ -131,26 +124,30 @@ class GroupMovementsApiTest {
         // The issued invoice keeps its amount and lines; the adjustment references the original lines.
         assertThat((List<Double>) JsonPath.read(detail, "$.invoices[?(@.ref == '" + invoice + "')].amount"))
                 .containsExactly(216.0);
-        // S1: 15 days at 240 000 and 15 days at 360 000 of cover at 0.60 = 72 + 108 = 180 (was 144): +36.
-        // S2: 20 of 30 days of 120 000 at 0.60 = 48 (was 72): -24. Net debit 12.
+        // Daily proration over the month's days. In a 30-day month: S1 15 days at 240 000 and 15 at 360 000 of cover
+        // at 0.60 = 72 + 108 = 180 (was 144): +36; S2 20 of 30 days of 120 000 at 0.60 = 48 (was 72): -24; net 12.
+        BigDecimal s1 = prorated(240000 * 15 + 360000 * (days - 15), days).subtract(BigDecimal.valueOf(144));
+        BigDecimal s2 = prorated(120000 * 20, days).subtract(BigDecimal.valueOf(72));
+        BigDecimal net = s1.add(s2);
         assertThat((List<Double>) JsonPath.read(detail, "$.invoices[?(@.ref == '" + invoice + "')].adjustmentAmount"))
-                .containsExactly(12.0);
+                .containsExactly(net.doubleValue());
         assertThat((List<Double>) JsonPath.read(detail, "$.invoices[?(@.ref == '" + invoice + "')].outstanding"))
-                .containsExactly(228.0);
+                .containsExactly(net.add(BigDecimal.valueOf(216)).doubleValue());
         assertThat((String) JsonPath.read(detail, "$.invoices[0].adjustments[0].type")).isEqualTo("DEBIT");
         assertThat((List<Double>) JsonPath.read(detail,
-                "$.invoices[0].adjustments[0].lines[?(@.memberKey == 'S1')].amount")).containsExactly(36.0);
+                "$.invoices[0].adjustments[0].lines[?(@.memberKey == 'S1')].amount")).containsExactly(s1.doubleValue());
         assertThat((List<Double>) JsonPath.read(detail,
-                "$.invoices[0].adjustments[0].lines[?(@.memberKey == 'S2')].amount")).containsExactly(-24.0);
+                "$.invoices[0].adjustments[0].lines[?(@.memberKey == 'S2')].amount")).containsExactly(s2.doubleValue());
         List<Integer> originalLines = JsonPath.read(detail, "$.invoices[0].adjustments[0].lines[*].originalLineId");
         assertThat(originalLines).doesNotContainNull().hasSize(2);
         List<OutboxEvent> issued = events(Events.SCHEME_INVOICE_ISSUED, scheme);
         assertThat(issued).hasSize(2);
         assertThat(issued.get(1).getPayload()).contains("\"invoiceType\":\"SUPPLEMENTARY\"")
-                .contains("\"originalInvoiceRef\":\"" + invoice + "\"").contains("\"amount\":\"12.00\"");
+                .contains("\"originalInvoiceRef\":\"" + invoice + "\"")
+                .contains("\"amount\":\"" + net.toPlainString() + "\"");
 
-        // October is billed on the new terms; re-pricing September again changes nothing more.
-        ok(post("/group/schemes/" + scheme + "/invoices"), "grpadmin", "{\"period\":\"2026-10\"}")
+        // The next month is billed on the new terms; re-pricing the earlier month again changes nothing more.
+        ok(post("/group/schemes/" + scheme + "/invoices"), "grpadmin", "{\"period\":\"" + month.plusMonths(1) + "\"}")
                 .andExpect(jsonPath("$.amount").value(216.0))
                 .andExpect(jsonPath("$.memberCount").value(1));
     }
@@ -228,8 +225,7 @@ class GroupMovementsApiTest {
         String batch = upload(scheme, "OLD-2", HEADER + "\nO1,,,,,150000,SALARY,2026-02-01");
         mockMvc.perform(get("/group/census-batches/" + batch).with(signedIn("grpadmin", "password")))
                 .andExpect(jsonPath("$.rows[0].status").value("HELD"))
-                .andExpect(jsonPath("$.rows[0].holdReason").value(
-                        containsString("backdated more than " + RETRO_REVIEW_DAYS + " days")));
+                .andExpect(jsonPath("$.rows[0].holdReason").value(containsString("backdated more than 90 days")));
         ok(post("/group/census-batches/" + batch + "/rows/2/review"), "admin",
                 "{\"decision\":\"REJECT\",\"note\":\"Sponsor to confirm the increase date\"}")
                 .andExpect(jsonPath("$.rows[0].status").value("INVALID"))
@@ -274,6 +270,12 @@ class GroupMovementsApiTest {
     }
 
     // ── helpers ──────────────────────────────────────────────────────────────────────────────────
+
+    /** The month's premium for {@code coverDays} (cover x days) at 0.60 per mille, as daily proration bills it. */
+    private static BigDecimal prorated(long coverDays, int daysInMonth) {
+        return BigDecimal.valueOf(coverDays).multiply(new BigDecimal("0.60"))
+                .divide(BigDecimal.valueOf(1000L * daysInMonth), 2, RoundingMode.HALF_UP);
+    }
 
     private String scheme(String inception) throws Exception {
         String name = "Movements " + System.nanoTime();

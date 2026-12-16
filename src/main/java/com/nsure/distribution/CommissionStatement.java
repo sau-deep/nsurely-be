@@ -76,7 +76,20 @@ public class CommissionStatement {
     @Column(name = "batch_ref", length = 20)
     private String batchRef;
 
+    /** NS-22: the external payment reference it was paid under; unique, so one payment is never posted twice. */
+    @Column(name = "payment_reference", unique = true, length = 100)
+    private String paymentReference;
+
     protected CommissionStatement() {
+    }
+
+    public String getPaymentReference() {
+        return paymentReference;
+    }
+
+    void paid(String actor, String reference) {
+        paid(actor);
+        this.paymentReference = reference;
     }
 
     void carriedFrom(String ref, BigDecimal amount) {

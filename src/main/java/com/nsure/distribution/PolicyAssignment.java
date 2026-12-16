@@ -64,7 +64,43 @@ public class PolicyAssignment {
     @Column(name = "transfer_reason", length = 500)
     private String transferReason;
 
+    /** NS-21: the channel check made on the effective date (ELIGIBLE, UNRESTRICTED or EXCEPTION). */
+    @Column(name = "channel_check", length = 20)
+    private String channelCheck;
+
+    @Column(name = "channel_note", length = 300)
+    private String channelNote;
+
     protected PolicyAssignment() {
+    }
+
+    /**
+     * NS-21: an assignment to an intermediary of a product not sold through intermediaries. Not open and not in force
+     * (so no commission) until a second person approves it.
+     */
+    static PolicyAssignment pendingException(String policyRef, Intermediary to, LocalDate from, String reason,
+            String note, String actor) {
+        PolicyAssignment row = pendingTransfer(policyRef, to, from, reason, actor);
+        row.channelChecked(ChannelEligibility.EXCEPTION, note);
+        return row;
+    }
+
+    PolicyAssignment channelChecked(String check, String note) {
+        this.channelCheck = check;
+        this.channelNote = note == null || note.length() <= 300 ? note : note.substring(0, 300);
+        return this;
+    }
+
+    public String getChannelCheck() {
+        return channelCheck;
+    }
+
+    public String getChannelNote() {
+        return channelNote;
+    }
+
+    public boolean isChannelException() {
+        return ChannelEligibility.EXCEPTION.equals(channelCheck);
     }
 
     /** A requested transfer: not open and not in force until approved. */

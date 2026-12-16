@@ -1,0 +1,209 @@
+databaseChangeLog:
+  # Nsure 04 (UI test report 2026-12-07: NS-01, NS-12, NS-21, NS-22).
+  #
+  # NS-01 / NS-12: a commission rule is a versioned proposal. It names a live catalogue product or a draft product
+  # configuration (its stable record_ref), is approved by someone other than its maker, never starts before the day it
+  # is proposed or approved, and is used for accrual only once ACTIVE (or APPROVED, due and released). A rule for a draft
+  # configuration waits for that configuration's release and activates in the release transaction. Existing rules stay
+  # ACTIVE with their dates, so historical rates are preserved. live_key replaces the old unique (product, type, from):
+  # it is set while a rule is pending, approved or active and cleared when it is rejected, so a rejected date can be
+  # proposed again but two live rules never start on the same day.
+  #
+  # NS-21: an assignment records the channel check made on its effective date. A product not sold through the broker
+  # portal is assigned to an intermediary only as an exception that a second person approves (no commission before).
+  #
+  # NS-22: statements are issued, approved and paid by three different people. Approving and paying belong to the new
+  # Commission Finance role, not the top role; paying needs an external payment reference, unique, so a repeated
+  # payment with the same reference replays and a second reference for a paid statement is refused. Each accrual line
+  # carries a receipt key, unique, so one receipt never earns the same intermediary commission twice.
+  - changeSet:
+      id: 267-commission-rule-lifecycle
+      author: nsure
+      changes:
+        - addColumn:
+            tableName: dist_commission_rule
+            columns:
+              - column: {name: status, type: varchar(20), defaultValue: ACTIVE, constraints: {nullable: false}}
+              - column: {name: config_ref, type: varchar(20)}
+              - column: {name: awaiting_release, type: boolean, defaultValueBoolean: false, constraints: {nullable: false}}
+              - column: {name: version_no, type: int, defaultValueNumeric: 1, constraints: {nullable: false}}
+              - column: {name: reason, type: varchar(500)}
+              - column: {name: created_by_id, type: bigint}
+              - column: {name: approved_by, type: varchar(100)}
+              - column: {name: approved_by_id, type: bigint}
+              - column: {name: approved_at, type: timestamp(6)}
+              - column: {name: decision_note, type: varchar(500)}
+              - column: {name: activated_at, type: timestamp(6)}
+              - column: {name: effective_to, type: date}
+              - column: {name: live_key, type: varchar(160)}
+              - column: {name: lock_version, type: int, defaultValueNumeric: 0, constraints: {nullable: false}}
+        - dropUniqueConstraint:
+            tableName: dist_commission_rule
+            constraintName: uk_dist_rule_product_type_from
+        - sql:
+            sql: |
+              UPDATE dist_commission_rule
+              SET live_key = CONCAT(product, '|', intermediary_type, '|', CAST(effective_from AS CHAR(10))),
+                  activated_at = created_at
+              WHERE live_key IS NULL;
+        - addUniqueConstraint:
+            tableName: dist_commission_rule
+            columnNames: live_key
+            constraintName: uk_dist_rule_live_key
+        - createIndex:
+            tableName: dist_commission_rule
+            indexName: ix_dist_rule_config
+            columns:
+              - column: {name: config_ref}
+  - changeSet:
+      id: 267-assignment-channel-check
+      author: nsure
+      changes:
+        - addColumn:
+            tableName: dist_policy_assignment
+            columns:
+              - column: {name: channel_check, type: varchar(20)}
+              - column: {name: channel_note, type: varchar(300)}
+  - changeSet:
+      id: 267-statement-payment-reference
+      author: nsure
+      changes:
+        - addColumn:
+            tableName: dist_statement
+            columns:
+              - column: {name: payment_reference, type: varchar(100)}
+        - addUniqueConstraint:
+            tableName: dist_statement
+            columnNames: payment_reference
+            constraintName: uk_dist_statement_payment_ref
+        - addColumn:
+            tableName: dist_payment_batch
+            columns:
+              - column: {name: payment_reference, type: varchar(80)}
+        - addUniqueConstraint:
+            tableName: dist_payment_batch
+            columnNames: payment_reference
+            constraintName: uk_dist_payment_batch_payment_ref
+  - changeSet:
+      id: 267-commission-accrual-key
+      author: nsure
+      changes:
+        - addColumn:
+            tableName: dist_commission
+            columns:
+              - column: {name: accrual_key, type: varchar(200)}
+        - addUniqueConstraint:
+            tableName: dist_commission
+            columnNames: accrual_key
+            constraintName: uk_dist_commission_accrual_key
+  - changeSet:
+      id: 267-commission-permissions
+      author: nsure
+      comment: >-
+        NS-12 / NS-22: approving a commission rule, issuing a statement and approving a statement are their own codes.
+        Approving and paying commission belong to the Commission Finance role; the Super Admin role keeps issuing
+        statements and approving another person's rule, and no longer approves or pays commission.
+      changes:
+        - sql:
+            sql: |
+              INSERT INTO app_permission (permission_group, code, entity_name, action_name, can_maker_checker, function_name)
+              SELECT seed.g, seed.c, seed.e, seed.a, TRUE, seed.f FROM (
+                SELECT 'distribution' g, 'APPROVE_COMMISSION_RULE' c, 'COMMISSION_RULE' e, 'APPROVE' a, 'Approve or reject another person''s commission rule' f UNION ALL
+                SELECT 'distribution', 'ISSUE_COMMISSION_STATEMENT', 'COMMISSION_STATEMENT', 'ISSUE', 'Prepare commission statements from accrued commission' UNION ALL
+                SELECT 'distribution', 'APPROVE_COMMISSION_STATEMENT', 'COMMISSION_STATEMENT', 'APPROVE', 'Approve another person''s commission statement for payment'
+              ) seed WHERE NOT EXISTS (SELECT 1 FROM app_permission x WHERE x.code = seed.c);
+              UPDATE app_permission SET function_name = 'Pay approved commission statements with a payment reference'
+              WHERE code = 'PAY_COMMISSION';
+              INSERT INTO app_role_permission (role_id, permission_id)
+              SELECT r.id, p.id FROM app_role r JOIN app_permission p
+                ON p.code IN ('APPROVE_COMMISSION_RULE', 'ISSUE_COMMISSION_STATEMENT')
+              WHERE r.name = 'Super Admin'
+                AND NOT EXISTS (SELECT 1 FROM app_role_permission x WHERE x.role_id = r.id AND x.permission_id = p.id);
+              DELETE FROM app_role_permission
+              WHERE role_id IN (SELECT id FROM app_role WHERE name = 'Super Admin')
+                AND permission_id IN (SELECT id FROM app_permission
+                    WHERE code IN ('PAY_COMMISSION', 'APPROVE_COMMISSION_STATEMENT'));
+              INSERT INTO app_role (name, description, disabled, desk_access)
+              SELECT 'Commission Finance', 'Approves and pays commission statements and approves commission rules. Cannot approve a statement they issued or pay one they issued or approved.', FALSE, TRUE
+              WHERE NOT EXISTS (SELECT 1 FROM app_role x WHERE x.name = 'Commission Finance');
+              INSERT INTO app_role_permission (role_id, permission_id)
+              SELECT r.id, p.id FROM app_role r JOIN app_permission p
+                ON p.code IN ('READ_DISTRIBUTION', 'READ_FINANCE', 'APPROVE_COMMISSION_STATEMENT', 'PAY_COMMISSION',
+                    'APPROVE_COMMISSION_RULE')
+              WHERE r.name = 'Commission Finance'
+                AND NOT EXISTS (SELECT 1 FROM app_role_permission x WHERE x.role_id = r.id AND x.permission_id = p.id);
+  - changeSet:
+      id: 267-commission-finance-demo-users
+      author: nsure
+      context: demo
+      comment: >-
+        NS-22: two Commission Finance logins (password "password", demo installations only), so admin issues a
+        statement, finance approves it and finance2 pays it. The 'finance' login disabled by 044 is re-enabled with the
+        role.
+      changes:
+        - sql:
+            sql: |
+              INSERT INTO app_user (username, password, enabled)
+              SELECT 'finance2', '$2a$10$dXJ3SW6G7P50lGmMkkmwe.20cQQubK3.HZWzG3YB1tlRy.fqvM/BG', TRUE
+              WHERE NOT EXISTS (SELECT 1 FROM app_user x WHERE x.username = 'finance2');
+              INSERT INTO app_user_role (user_id, role_id)
+              SELECT u.id, r.id FROM app_user u JOIN app_role r ON r.name = 'Commission Finance'
+              WHERE u.username IN ('finance', 'finance2')
+                AND NOT EXISTS (SELECT 1 FROM app_user_role x WHERE x.user_id = u.id AND x.role_id = r.id);
+              UPDATE app_user SET enabled = TRUE WHERE username IN ('finance', 'finance2');
+              INSERT INTO sec_staff_scope (username, scope_kind, scope_ref, recorded_by, recorded_at)
+              SELECT u.username, 'ALL', 'ALL', 'system', CURRENT_TIMESTAMP FROM app_user u
+              WHERE u.username IN ('finance', 'finance2')
+                AND NOT EXISTS (SELECT 1 FROM sec_staff_scope s WHERE LOWER(s.username) = LOWER(u.username));
+  - changeSet:
+      id: 267-commission-issuer-segregated
+      author: nsure
+      comment: >-
+        NS-22 review: the top role takes no part in the commission money flow. Issuing statements moves from Super
+        Admin to a new Commission Officer role, so issuer, approver and payer are three roles as well as three people.
+      changes:
+        - sql:
+            sql: |
+              DELETE FROM app_role_permission
+              WHERE role_id IN (SELECT id FROM app_role WHERE name = 'Super Admin')
+                AND permission_id IN (SELECT id FROM app_permission WHERE code = 'ISSUE_COMMISSION_STATEMENT');
+              INSERT INTO app_role (name, description, disabled, desk_access)
+              SELECT 'Commission Officer', 'Issues commission statements from accrued commission. Cannot approve or pay them.', FALSE, TRUE
+              WHERE NOT EXISTS (SELECT 1 FROM app_role x WHERE x.name = 'Commission Officer');
+              INSERT INTO app_role_permission (role_id, permission_id)
+              SELECT r.id, p.id FROM app_role r JOIN app_permission p
+                ON p.code IN ('READ_DISTRIBUTION', 'ISSUE_COMMISSION_STATEMENT')
+              WHERE r.name = 'Commission Officer'
+                AND NOT EXISTS (SELECT 1 FROM app_role_permission x WHERE x.role_id = r.id AND x.permission_id = p.id);
+  - changeSet:
+      id: 267-commission-officer-demo-user
+      author: nsure
+      context: demo
+      comment: >-
+        NS-22 review: the 'distribution' demo login (disabled by 044) issues statements as Commission Officer, so a demo
+        runs distribution issues, finance approves, finance2 pays.
+      changes:
+        - sql:
+            sql: |
+              INSERT INTO app_user_role (user_id, role_id)
+              SELECT u.id, r.id FROM app_user u JOIN app_role r ON r.name = 'Commission Officer'
+              WHERE u.username = 'distribution'
+                AND NOT EXISTS (SELECT 1 FROM app_user_role x WHERE x.user_id = u.id AND x.role_id = r.id);
+              UPDATE app_user SET enabled = TRUE
+              WHERE username = 'distribution' AND password <> '!demo-only';
+              INSERT INTO sec_staff_scope (username, scope_kind, scope_ref, recorded_by, recorded_at)
+              SELECT u.username, 'ALL', 'ALL', 'system', CURRENT_TIMESTAMP FROM app_user u
+              WHERE u.username = 'distribution'
+                AND NOT EXISTS (SELECT 1 FROM sec_staff_scope s WHERE LOWER(s.username) = LOWER(u.username));
+  # On MySQL, Liquibase creates "boolean" as a plain TINYINT, which Hibernate's schema check does not accept for a
+  # boolean field (the same fix as 267-mysql-servicing-rule-boolean-columns): awaiting_release becomes BIT(1), keeping
+  # its values, nullability and default. Other databases are unchanged.
+  - changeSet:
+      id: 267-mysql-commission-rule-boolean-column
+      author: nsure
+      dbms: mysql
+      changes:
+        - sql:
+            sql: >-
+              ALTER TABLE dist_commission_rule
+              MODIFY awaiting_release BIT(1) NOT NULL DEFAULT b'0';

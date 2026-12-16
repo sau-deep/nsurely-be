@@ -83,6 +83,14 @@ public class Commission {
     @Column(name = "receipt_ref", length = 20)
     private String receiptRef;
 
+    /**
+     * NS-12/NS-22: the receipt, the intermediary and whether the line is the writer's (W) or an override (O); unique,
+     * so one receipt never accrues the same commission twice whatever event carried it. Null on clawbacks and on lines
+     * without a receipt.
+     */
+    @Column(name = "accrual_key", unique = true, length = 200)
+    private String accrualKey;
+
     @Column(name = "rule_id")
     private Long ruleId;
 
@@ -114,6 +122,11 @@ public class Commission {
             String agreementRef) {
         this.receiptRef = receiptRef;
         this.ruleId = ruleId;
+        // Override lines are written only in the same pass as the writer's line, so the writer's key guards them too.
+        if (ACCRUAL.equals(kind) && ruleId != null && receiptRef != null && !receiptRef.isBlank()
+                && intermediary != null) {
+            this.accrualKey = accrualKey(receiptRef, intermediary.getId());
+        }
         this.basis = basis;
         this.calcTrace = trace == null || trace.length() <= 500 ? trace : trace.substring(0, 500);
         this.premiumDate = premiumDate;
@@ -132,6 +145,14 @@ public class Commission {
         this.status = ACCRUED;
         String resolved = disputeReason + " · resolved: " + note;
         this.disputeReason = resolved.length() <= 500 ? resolved : resolved.substring(0, 500);
+    }
+
+    static String accrualKey(String receiptRef, Long intermediaryId) {
+        return receiptRef + "|" + intermediaryId + "|W";
+    }
+
+    public String getAccrualKey() {
+        return accrualKey;
     }
 
     public String getReceiptRef() {
