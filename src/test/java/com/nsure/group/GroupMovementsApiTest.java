@@ -25,6 +25,8 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -39,6 +41,18 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 class GroupMovementsApiTest {
 
     static final String HEADER = "memberKey,firstName,lastName,dateOfBirth,category,salary,action,effectiveDate";
+
+    /**
+     * The scenarios below use fixed 2026 dates. The review window (90 days by default) is widened as those dates age, so
+     * changes from September 2026 on stay inside it and the February and April 2026 changes stay outside it.
+     */
+    static final int RETRO_REVIEW_DAYS = (int) Math.max(90,
+            java.time.temporal.ChronoUnit.DAYS.between(LocalDate.of(2026, 9, 1), LocalDate.now()) + 30);
+
+    @DynamicPropertySource
+    static void retroReviewWindow(DynamicPropertyRegistry registry) {
+        registry.add("nsure.group.census.retro-review-days", () -> RETRO_REVIEW_DAYS);
+    }
 
     @Autowired
     private MockMvc mockMvc;
@@ -214,7 +228,8 @@ class GroupMovementsApiTest {
         String batch = upload(scheme, "OLD-2", HEADER + "\nO1,,,,,150000,SALARY,2026-02-01");
         mockMvc.perform(get("/group/census-batches/" + batch).with(signedIn("grpadmin", "password")))
                 .andExpect(jsonPath("$.rows[0].status").value("HELD"))
-                .andExpect(jsonPath("$.rows[0].holdReason").value(containsString("backdated more than 90 days")));
+                .andExpect(jsonPath("$.rows[0].holdReason").value(
+                        containsString("backdated more than " + RETRO_REVIEW_DAYS + " days")));
         ok(post("/group/census-batches/" + batch + "/rows/2/review"), "admin",
                 "{\"decision\":\"REJECT\",\"note\":\"Sponsor to confirm the increase date\"}")
                 .andExpect(jsonPath("$.rows[0].status").value("INVALID"))
