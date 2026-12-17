@@ -62,6 +62,14 @@ class ConsentEvidenceGuardMySqlTest {
         ConsentEvidenceGuard guard = new ConsentEvidenceGuard(f.runtime(), true);
         assertThat(guard.check().guarded()).isTrue();
         assertThat(guard.check().runtimePrivileges()).isEmpty();
+        // The DML-only runtime cannot list the triggers (information_schema shows them only to TRIGGER holders),
+        // so it proves them with a rolled-back probe row, which leaves nothing behind.
+        assertThat(guard.check().diagnostic()).contains("rolled-back probe");
+        try (Connection c = f.runtime().getConnection(); Statement s = c.createStatement();
+                var rs = s.executeQuery("SELECT COUNT(*) FROM declaration_consent_log")) {
+            rs.next();
+            assertThat(rs.getInt(1)).isZero();
+        }
         guard.afterSingletonsInstantiated();
         assertThat(guard.health().getStatus().getCode()).isEqualTo("UP");
 
