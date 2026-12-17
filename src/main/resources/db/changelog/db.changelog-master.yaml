@@ -597,5 +597,11 @@ databaseChangeLog:
       file: changes/267-mysql-boolean-columns.yaml
       relativeToChangelogFile: true
   - include:
+      file: changes/267-commission-distribution-controls.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: changes/268-claim-assessment-segregation.yaml
+      relativeToChangelogFile: true
+  - include:
       file: changes/269-consent-evidence-guard.yaml
       relativeToChangelogFile: true

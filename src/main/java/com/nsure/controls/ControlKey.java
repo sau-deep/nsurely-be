@@ -9,6 +9,8 @@ public enum ControlKey {
     CLAIM_STP_ENABLED("claim.stp_enabled", "TOGGLE"),
     CLAIM_STP_CEILING("claim.stp_ceiling", "THRESHOLD"),
     CLAIM_STP_REQUIRES_VERIFIED_PAYOUT("claim.stp_requires_verified_payout", "TOGGLE"),
+    // NS-24: mandatory evidence may be waived with a reason only for a payout up to this amount.
+    CLAIM_EVIDENCE_WAIVER_CEILING("claim.evidence_waiver_ceiling", "THRESHOLD"),
     RATE_FOUR_EYES("rate.four_eyes", "TOGGLE"),
     RATE_NOTICE_DAYS("rate.notice_days", "DURATION"),
     RATE_NOTICE_RECORD_DAYS("rate.notice_record_days", "DURATION"),

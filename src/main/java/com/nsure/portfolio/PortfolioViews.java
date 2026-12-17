@@ -299,8 +299,31 @@ public final class PortfolioViews {
             java.math.BigDecimal referredLimit,
             String referralNote,
             // NS-SH01-005: who last changed the payout details by hand (someone else verifies them).
-            String payeeChangedBy
+            String payeeChangedBy,
+            // NS-25: the assessor's note and the amount they recommended.
+            String assessmentNote,
+            BigDecimal recommendedAmount,
+            // NS-26: who referred the claim to a higher authority, and when.
+            String referredBy,
+            String referredAt,
+            // NS-23: when the payee's current details were verified (by payee.verifiedBy).
+            String payeeVerifiedAt,
+            // NS-24: mandatory evidence may be waived with a reason only for a payout up to this amount.
+            BigDecimal evidenceWaiverCeiling,
+            // What the signed-in person may do on this claim now, and why not otherwise.
+            ClaimAuthorityView authority
     ) {
+    }
+
+    /**
+     * The signed-in person's position on a claim (NS-23 to NS-26). {@code myActions}: the actions they may take now;
+     * {@code blocked}: each other action legal from the claim's state with why it is closed to them (four-eyes, payout
+     * release by a different person, unverified payee, approval limit). {@code approvalLimit} is null when they hold no
+     * claim approval authority ({@code approves} false) or it is unlimited; {@code decisionAmount} is the payout being
+     * decided on a recommended claim.
+     */
+    public record ClaimAuthorityView(List<String> myActions, java.util.Map<String, String> blocked, boolean approves,
+            BigDecimal approvalLimit, BigDecimal decisionAmount) {
     }
 
     /** One document a claim type needs, and whether a current copy is on file (NS-SH05-003). */

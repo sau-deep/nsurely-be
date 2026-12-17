@@ -46,6 +46,16 @@ class ClaimWorkflowApiTest {
     /** Claims in these tests have no documents on file, so approving them needs this reason (NS-SH05-003). */
     private static final String EVIDENCE = "\"evidenceOverrideReason\":\"Certificate seen at the branch; copy to follow\"";
 
+    /**
+     * These tests are about the workflow around a waiver, so they waive evidence on payouts of any size. The evidence
+     * waiver ceiling itself (NS-24: no waiver above it) is tested in ClaimSegregationApiTest.
+     */
+    @org.junit.jupiter.api.BeforeEach
+    void waiveEvidenceOnAnyPayout() {
+        tx.executeWithoutResult(s -> em.createNativeQuery("update operational_control set numeric_value = 1000000"
+                + " where control_key = 'claim.evidence_waiver_ceiling'").executeUpdate());
+    }
+
     /** NS-SH11-006: an open fraud referral holds a claim's approval until someone else concludes it. */
     @Test
     void anOpenFraudReferralHoldsTheClaimUntilConcluded() throws Exception {
@@ -53,8 +63,7 @@ class ClaimWorkflowApiTest {
         String policy = activePolicy("Tebogo Referral", 50000, 60);
         beneficiary(policy, "Lesego Referral");
         String claim = staffLodge(policy, "Lesego Referral");
-        mockMvc.perform(post("/portfolio/claims/" + claim + "/assess").with(signedIn("assessor", "password")))
-                .andExpect(status().isOk());
+        com.nsure.testsupport.Claims.recommend(mockMvc, claim, "assessor", "assessor2");
         String referral = JsonPath.read(mockMvc.perform(json(post("/compliance/fraud-referrals"), "assessor",
                         "{\"subjectType\":\"CLAIM\",\"subjectRef\":\"" + claim + "\",\"indicators\":\"Death within 60 days"
                                 + " of cover start; claimant changed bank details\"}"))
@@ -157,10 +166,18 @@ class ClaimWorkflowApiTest {
                 .andExpect(jsonPath("$[?(@.id == '" + claim + "')].status").value("Under Review"))
                 .andExpect(jsonPath("$[?(@.id == '" + claim + "')].stpIneligibleCode").value("NO_VERIFIED_PAYOUT"))
                 .andExpect(jsonPath("$[?(@.id == '" + claim + "')].payee.verified").value(false));
-        // Recommending the claim is the assessor's confirmation. Copying the account did not verify it.
-        mockMvc.perform(post("/portfolio/claims/" + claim + "/assess").with(signedIn("assessor", "password")))
+        // NS-23: recommending the claim does not verify the payee; copying the account did not verify it either.
+        com.nsure.testsupport.Claims.assess(mockMvc, claim, "assessor")
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.payee.verified").value(true));
+                .andExpect(jsonPath("$.payee.verified").value(false))
+                .andExpect(jsonPath("$.payee.verifiedBy").value(""));
+        // admin entered the beneficiary's account, so someone else verifies it.
+        com.nsure.testsupport.Claims.verifyPayee(mockMvc, claim, "admin").andExpect(status().isForbidden());
+        com.nsure.testsupport.Claims.verifyPayee(mockMvc, claim, "assessor2")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.payee.verified").value(true))
+                .andExpect(jsonPath("$.payee.verifiedBy").value("assessor2"))
+                .andExpect(jsonPath("$.payeeVerifiedAt").isNotEmpty());
     }
 
     @Test
@@ -180,13 +197,16 @@ class ClaimWorkflowApiTest {
                 .andExpect(jsonPath("$.message").value(
                         "Cannot approve a claim that is Under Review. Allowed from here: assess, request-evidence, reject"));
 
-        mockMvc.perform(post("/portfolio/claims/" + claim + "/assess").with(signedIn("onboarding", "password")))
+        com.nsure.testsupport.Claims.assess(mockMvc, claim, "onboarding")
                 .andExpect(status().isForbidden());
-        mockMvc.perform(post("/portfolio/claims/" + claim + "/assess").with(signedIn("assessor", "password")))
+        com.nsure.testsupport.Claims.assess(mockMvc, claim, "assessor")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("Recommended"))
                 .andExpect(jsonPath("$.recommendedBy").value("assessor"))
-                .andExpect(jsonPath("$.payee.verified").value(true));
+                .andExpect(jsonPath("$.recommendedAmount").value(50000))
+                .andExpect(jsonPath("$.assessmentNote").value(com.nsure.testsupport.Claims.NOTE))
+                .andExpect(jsonPath("$.payee.verified").value(false));
+        com.nsure.testsupport.Claims.verifyPayee(mockMvc, claim, "assessor2").andExpect(status().isOk());
 
         // Four-eyes: the assessor cannot approve their own recommendation.
         mockMvc.perform(post("/portfolio/claims/" + claim + "/approve").with(signedIn("assessor", "password")))
@@ -208,7 +228,10 @@ class ClaimWorkflowApiTest {
                         "{\"name\":\"Someone Else\",\"payoutMethod\":\"Bank Account\",\"accountRef\":\"1\"}"))
                 .andExpect(status().isUnprocessableEntity());
 
+        // NS-24: the approver does not also release the payout; someone else sends it.
         mockMvc.perform(post("/portfolio/claims/" + claim + "/pay").with(signedIn("admin", "password")))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/portfolio/claims/" + claim + "/pay").with(signedIn("assessor2", "password")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("Payout Sent"));
 
@@ -222,7 +245,7 @@ class ClaimWorkflowApiTest {
                 .andExpect(jsonPath("$.payee.verified").value(false))
                 .andExpect(jsonPath("$.actions[0]").value("pay"));
         assertThat(claimPaidEvents(claim)).isZero();
-        mockMvc.perform(post("/portfolio/claims/" + claim + "/pay").with(signedIn("admin", "password")))
+        mockMvc.perform(post("/portfolio/claims/" + claim + "/pay").with(signedIn("assessor2", "password")))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("verify")));
         // NS-SH01-005: whoever enters the payout details does not verify them. Ticking "verified" while entering them
@@ -249,7 +272,10 @@ class ClaimWorkflowApiTest {
                                 + "\"accountRef\":\"62009988\",\"verified\":true}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.payee.verified").value(true));
-        String resent = mockMvc.perform(post("/portfolio/claims/" + claim + "/pay").with(signedIn("admin", "password")))
+        // assessor entered the corrected details, so neither they nor the approver (admin) release it.
+        mockMvc.perform(post("/portfolio/claims/" + claim + "/pay").with(signedIn("assessor", "password")))
+                .andExpect(status().isForbidden());
+        String resent = mockMvc.perform(post("/portfolio/claims/" + claim + "/pay").with(signedIn("assessor2", "password")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("Payout Sent"))
                 .andReturn().getResponse().getContentAsString();
@@ -278,7 +304,7 @@ class ClaimWorkflowApiTest {
                 .andReturn().getResponse().getContentAsString();
         String claim = JsonPath.read(body, "$.claims[0].id");
 
-        mockMvc.perform(post("/portfolio/claims/" + claim + "/assess").with(signedIn("assessor", "password")))
+        com.nsure.testsupport.Claims.assess(mockMvc, claim, "assessor")
                 .andExpect(status().isUnprocessableEntity());
         mockMvc.perform(json(put("/portfolio/claims/" + claim + "/payee"), "assessor",
                         "{\"name\":\"Unknown Person\",\"payoutMethod\":\"Mobile Wallet\",\"accountRef\":\"71234567\"}"))
@@ -336,9 +362,10 @@ class ClaimWorkflowApiTest {
         beneficiary(policy, "Mpho Seretse");
         String claim = staffLodge(policy, "Mpho Seretse");
 
-        mockMvc.perform(post("/portfolio/claims/" + claim + "/assess").with(signedIn("admin", "password")))
+        com.nsure.testsupport.Claims.assess(mockMvc, claim, "admin")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.recommendedBy").value("admin"));
+        com.nsure.testsupport.Claims.verifyPayee(mockMvc, claim, "assessor2").andExpect(status().isOk());
         // Spec 12 C-9 and Nsure Life NS-SH11-003: no role holds the override, the administrator included. It comes only
         // through time-limited emergency access granted by someone else, and still needs a written reason.
         mockMvc.perform(post("/portfolio/claims/" + claim + "/approve").with(signedIn("admin", "password")))
@@ -385,8 +412,7 @@ class ClaimWorkflowApiTest {
         mockMvc.perform(get("/portfolio/claims").with(signedIn("admin", "password")))
                 .andExpect(jsonPath("$[?(@.id == '" + claim + "')].stpEligible").value(false))
                 .andExpect(jsonPath("$[?(@.id == '" + claim + "')].stpIneligibleCode").value("OVER_CEILING"));
-        mockMvc.perform(post("/portfolio/claims/" + claim + "/assess").with(signedIn("assessor", "password")))
-                .andExpect(status().isOk());
+        com.nsure.testsupport.Claims.recommend(mockMvc, claim, "assessor", "assessor2");
 
         Long roleId = ((Number) em.createQuery("select r.id from Role r where r.name = 'Claims Assessor'")
                 .getSingleResult()).longValue();
@@ -412,10 +438,14 @@ class ClaimWorkflowApiTest {
                     .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
                     .andExpect(jsonPath("$.message").value("Payout amount must be a number"))
                     .andExpect(jsonPath("$.fieldErrors[0].field").value("payoutAmount"));
+            // NS-26: a referred claim is not approved for less to fit the referrer's limit; the higher authority decides.
             mockMvc.perform(json(post("/portfolio/claims/" + claim + "/approve"), "assessor2", "{\"reason\":\"Partial payout agreed with the claimant\",\"payoutAmount\":9000," + EVIDENCE + "}"))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("not approved for less")));
+            mockMvc.perform(json(post("/portfolio/claims/" + claim + "/approve"), "admin", "{\"reason\":\"Partial payout agreed with the claimant\",\"payoutAmount\":45000," + EVIDENCE + "}"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.status").value("Approved"))
-                    .andExpect(jsonPath("$.adjudicatedBy").value("assessor2"))
+                    .andExpect(jsonPath("$.adjudicatedBy").value("admin"))
                     .andExpect(jsonPath("$.fourEyesApplied").value(true));
         } finally {
             mockMvc.perform(json(put("/admin/approval-authorities/" + roleId), "admin", "{\"maxPayoutAmount\":50000}"))
@@ -462,7 +492,7 @@ class ClaimWorkflowApiTest {
                 .andReturn().getResponse().getContentAsString();
         String claim = JsonPath.read(body, "$.id");
 
-        mockMvc.perform(post("/portfolio/claims/" + claim + "/assess").with(signedIn("admin", "password")))
+        com.nsure.testsupport.Claims.assess(mockMvc, claim, "admin")
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString(
                         "Policy Active, Waiting Period, Premiums Paid failed, so there was no valid cover")));
@@ -478,8 +508,7 @@ class ClaimWorkflowApiTest {
         beneficiary(policy, "Masego Tau");
         // The claimant is not a named beneficiary: Beneficiary Match fails, the payee is the beneficiary.
         String claim = staffLodge(policy, "Uncle Tau");
-        mockMvc.perform(post("/portfolio/claims/" + claim + "/assess").with(signedIn("assessor", "password")))
-                .andExpect(status().isOk());
+        com.nsure.testsupport.Claims.recommend(mockMvc, claim, "assessor", "assessor2");
 
         mockMvc.perform(post("/portfolio/claims/" + claim + "/approve").with(signedIn("admin", "password")))
                 .andExpect(status().isUnprocessableEntity())
@@ -598,8 +627,7 @@ class ClaimWorkflowApiTest {
         assertThat((List<Object>) JsonPath.read(claims, self + ".evidence[?(@.documentType == 'Death certificate'"
                 + " && @.mandatory == true && @.received == false)]")).hasSize(1);
 
-        mockMvc.perform(post("/portfolio/claims/" + claim + "/assess").with(signedIn("assessor", "password")))
-                .andExpect(status().isOk());
+        com.nsure.testsupport.Claims.recommend(mockMvc, claim, "assessor", "assessor2");
         mockMvc.perform(json(post("/portfolio/claims/" + claim + "/approve"), "admin", "{\"reason\":\"Partial payout agreed with the claimant\",\"payoutAmount\":45000," + EVIDENCE + "}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.reserve").value(45000.0));
@@ -627,7 +655,7 @@ class ClaimWorkflowApiTest {
                 .andExpect(jsonPath("$[?(@.action == 'Approved')].details").value(org.hamcrest.Matchers.hasItem(
                         org.hamcrest.Matchers.containsString("evidence outstanding: Death certificate"))));
 
-        String sent = mockMvc.perform(post("/portfolio/claims/" + claim + "/pay").with(signedIn("admin", "password")))
+        String sent = mockMvc.perform(post("/portfolio/claims/" + claim + "/pay").with(signedIn("assessor2", "password")))
                 .andReturn().getResponse().getContentAsString();
         mockMvc.perform(json(post("/portfolio/claims/" + claim + "/confirm-payout"), "admin",
                         "{\"providerReference\":\"" + JsonPath.read(sent, "$.payoutReference") + "\"}"))
@@ -653,8 +681,7 @@ class ClaimWorkflowApiTest {
         String policy = activePolicy("Kefilwe Evidence", 50000, 60);
         beneficiary(policy, "Onalenna Evidence");
         String claim = staffLodge(policy, "Onalenna Evidence");
-        mockMvc.perform(post("/portfolio/claims/" + claim + "/assess").with(signedIn("assessor", "password")))
-                .andExpect(status().isOk());
+        com.nsure.testsupport.Claims.recommend(mockMvc, claim, "assessor", "assessor2");
         mockMvc.perform(get("/portfolio/history/claim/" + claim).with(signedIn("admin", "password")))
                 .andExpect(jsonPath("$[?(@.action == 'Assessed')].details").value(org.hamcrest.Matchers.hasItem(
                         org.hamcrest.Matchers.containsString("evidence outstanding: Death certificate, Identity document"))));
@@ -699,8 +726,7 @@ class ClaimWorkflowApiTest {
                             "{\"note\":\"Opened and checked\"}"))
                     .andExpect(status().isOk());
         }
-        mockMvc.perform(post("/portfolio/claims/" + complete + "/assess").with(signedIn("assessor", "password")))
-                .andExpect(status().isOk());
+        com.nsure.testsupport.Claims.recommend(mockMvc, complete, "assessor", "assessor2");
         mockMvc.perform(json(post("/portfolio/claims/" + complete + "/approve"), "admin",
                         "{\"reason\":\"Partial payout agreed with the claimant\",\"payoutAmount\":5000,\"overrideReason\":\"Second event confirmed separately\"}"))
                 .andExpect(status().isOk())
@@ -716,12 +742,11 @@ class ClaimWorkflowApiTest {
         beneficiary(policy, "Mpho Events");
         String paid = staffLodge(policy, "Mpho Events");
         assertThat(eventTypes(paid)).containsExactly("ClaimReceived", "ClaimRegistered");
-        mockMvc.perform(post("/portfolio/claims/" + paid + "/assess").with(signedIn("assessor", "password")))
-                .andExpect(status().isOk());
+        com.nsure.testsupport.Claims.recommend(mockMvc, paid, "assessor", "assessor2");
         assertThat(eventTypes(paid)).endsWith("ClaimAssessed");
         mockMvc.perform(json(post("/portfolio/claims/" + paid + "/approve"), "admin", "{" + EVIDENCE + "}"))
                 .andExpect(status().isOk());
-        String sent = mockMvc.perform(post("/portfolio/claims/" + paid + "/pay").with(signedIn("admin", "password")))
+        String sent = mockMvc.perform(post("/portfolio/claims/" + paid + "/pay").with(signedIn("assessor2", "password")))
                 .andReturn().getResponse().getContentAsString();
         assertThat(eventTypes(paid)).doesNotContain("ClaimPaymentSettled");
         mockMvc.perform(json(post("/portfolio/claims/" + paid + "/confirm-payout"), "admin",
@@ -755,18 +780,17 @@ class ClaimWorkflowApiTest {
         String policy = activePolicy("Kitso Unknown", 50000, 60);
         beneficiary(policy, "Pono Unknown");
         String claim = staffLodge(policy, "Pono Unknown");
-        mockMvc.perform(post("/portfolio/claims/" + claim + "/assess").with(signedIn("assessor", "password")))
-                .andExpect(status().isOk());
+        com.nsure.testsupport.Claims.recommend(mockMvc, claim, "assessor", "assessor2");
         mockMvc.perform(json(post("/portfolio/claims/" + claim + "/approve"), "admin",
                         "{\"reason\":\"Partial payout agreed with the claimant\",\"payoutAmount\":20000," + EVIDENCE + "}"))
                 .andExpect(status().isOk());
-        String sent = mockMvc.perform(post("/portfolio/claims/" + claim + "/pay").with(signedIn("admin", "password")))
+        String sent = mockMvc.perform(post("/portfolio/claims/" + claim + "/pay").with(signedIn("assessor2", "password")))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         String payout = JsonPath.read(sent, "$.payoutReference");
 
         // No answer from the bank: still in flight, and a second instruction is refused.
-        mockMvc.perform(post("/portfolio/claims/" + claim + "/pay").with(signedIn("admin", "password")))
+        mockMvc.perform(post("/portfolio/claims/" + claim + "/pay").with(signedIn("assessor2", "password")))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.startsWith("Cannot pay a claim that is Payout Sent")));
         mockMvc.perform(get("/portfolio/claims/" + claim + "/financials").with(signedIn("admin", "password")))
@@ -817,8 +841,7 @@ class ClaimWorkflowApiTest {
         String policy = activePolicy("Lame Lifecycle", 50000, 60);
         beneficiary(policy, "Bonolo Lifecycle");
         String claim = staffLodge(policy, "Bonolo Lifecycle");
-        mockMvc.perform(post("/portfolio/claims/" + claim + "/assess").with(signedIn("assessor", "password")))
-                .andExpect(status().isOk());
+        com.nsure.testsupport.Claims.recommend(mockMvc, claim, "assessor", "assessor2");
         mockMvc.perform(json(post("/portfolio/claims/" + claim + "/approve"), "admin", "{\"reason\":\"Partial payout agreed with the claimant\",\"payoutAmount\":30000," + EVIDENCE + "}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.actions").value(org.hamcrest.Matchers.hasItems("pay", "reopen")));
@@ -843,14 +866,13 @@ class ClaimWorkflowApiTest {
                 .andExpect(jsonPath("$.decisions[1].decision").value("REOPENED"));
 
         // Decided again in full, paid and settled; then closed once nothing is held.
-        mockMvc.perform(post("/portfolio/claims/" + claim + "/assess").with(signedIn("assessor", "password")))
-                .andExpect(status().isOk());
+        com.nsure.testsupport.Claims.recommend(mockMvc, claim, "assessor", "assessor2");
         mockMvc.perform(json(post("/portfolio/claims/" + claim + "/approve"), "admin", "{" + EVIDENCE + "}"))
                 .andExpect(status().isOk());
         mockMvc.perform(json(post("/portfolio/claims/" + claim + "/close"), "admin", "{}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.message").value("Cannot close a claim that is Approved. Allowed from here: pay, reopen"));
-        String sent = mockMvc.perform(post("/portfolio/claims/" + claim + "/pay").with(signedIn("admin", "password")))
+        String sent = mockMvc.perform(post("/portfolio/claims/" + claim + "/pay").with(signedIn("assessor2", "password")))
                 .andReturn().getResponse().getContentAsString();
         mockMvc.perform(json(post("/portfolio/claims/" + claim + "/reopen"), "admin", "{\"reason\":\"Too late to reopen now\"}"))
                 .andExpect(status().isUnprocessableEntity());
@@ -901,8 +923,7 @@ class ClaimWorkflowApiTest {
         String first = staffLodge(policy, "Boipelo Limit");
         String second = staffLodge(policy, "Boipelo Limit");
         for (String claim : List.of(first, second)) {
-            mockMvc.perform(post("/portfolio/claims/" + claim + "/assess").with(signedIn("assessor", "password")))
-                    .andExpect(status().isOk());
+            com.nsure.testsupport.Claims.recommend(mockMvc, claim, "assessor", "assessor2");
         }
         // AT-SH05-02: each fits the limit alone; together they would not.
         java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);

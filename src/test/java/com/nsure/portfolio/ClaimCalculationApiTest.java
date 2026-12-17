@@ -31,6 +31,13 @@ class ClaimCalculationApiTest {
 
     private static final String EVIDENCE = "\"evidenceOverrideReason\":\"Certificate seen at the branch; copy to follow\"";
 
+    /** Evidence is waived on payouts of any size here; the waiver ceiling (NS-24) is tested in ClaimSegregationApiTest. */
+    @org.junit.jupiter.api.BeforeEach
+    void waiveEvidenceOnAnyPayout() {
+        tx.executeWithoutResult(s -> em.createNativeQuery("update operational_control set numeric_value = 1000000"
+                + " where control_key = 'claim.evidence_waiver_ceiling'").executeUpdate());
+    }
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -71,8 +78,7 @@ class ClaimCalculationApiTest {
                 .andExpect(jsonPath("$.calculation.deductions").value(50.0))
                 .andExpect(jsonPath("$.calculation.eligible").value(39950.0))
                 .andExpect(jsonPath("$.calculation.mostPayable").value(39950.0));
-        mockMvc.perform(post("/portfolio/claims/" + claim + "/assess").with(signedIn("assessor", "password")))
-                .andExpect(status().isOk());
+        com.nsure.testsupport.Claims.recommend(mockMvc, claim, "assessor", "assessor2");
         // More than the eligible amount is refused; less than it needs a reason (partial approval).
         mockMvc.perform(json(post("/portfolio/claims/" + claim + "/approve"), "admin",
                         "{\"payoutAmount\":40000," + EVIDENCE + "}"))
@@ -113,8 +119,7 @@ class ClaimCalculationApiTest {
                 .andExpect(jsonPath("$.notificationSource").value("STAFF"))
                 .andReturn().getResponse().getContentAsString();
         String claim = JsonPath.read(lodged, "$.id");
-        mockMvc.perform(post("/portfolio/claims/" + claim + "/assess").with(signedIn("assessor", "password")))
-                .andExpect(status().isOk());
+        com.nsure.testsupport.Claims.recommend(mockMvc, claim, "assessor", "assessor2");
         mockMvc.perform(json(post("/portfolio/claims/" + claim + "/approve"), "admin", "{" + EVIDENCE + "}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.message").value(Matchers.containsString("not excluded")));

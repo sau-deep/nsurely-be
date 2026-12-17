@@ -196,6 +196,11 @@ public final class Events {
     public static final String CLAIM_REGISTERED = "ClaimRegistered";
     /** claimRef, policyRef, customerName, product, amount, reason (assessor's note), evidenceOutstanding. */
     public static final String CLAIM_ASSESSED = "ClaimAssessed";
+    /**
+     * claimRef, policyRef, customerName, product, amount, reason, authorityNeeded, referredBy. A recommended claim was
+     * referred to a higher approval authority (NS-26); a notice only, the decision stays with a person.
+     */
+    public static final String CLAIM_REFERRED = "ClaimReferred";
     /** claimRef, policyRef, customerName, product, amount, reason (the decline reason). */
     public static final String CLAIM_DECLINED = "ClaimDeclined";
     /** claimRef, policyRef, customerName, product, amount, payoutRef. The payout is confirmed settled. */

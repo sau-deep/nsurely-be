@@ -2041,7 +2041,12 @@ public class PortfolioService {
 
     /** Payout amount resolution (spec 04 §5.4): empty means the full cover; anything else must be a number. */
     private static BigDecimal payoutAmount(JsonNode input) {
-        JsonNode value = input.get("payoutAmount");
+        return money(input, "payoutAmount", "Payout amount");
+    }
+
+    /** An optional amount of money in {@code field}: null when absent or blank, else pula and thebe. */
+    private static BigDecimal money(JsonNode input, String field, String label) {
+        JsonNode value = input.get(field);
         if (value == null || value.isNull() || (value.isTextual() && value.asText().isBlank())) {
             return null;
         }
@@ -2049,12 +2054,12 @@ public class PortfolioService {
         try {
             amount = value.isNumber() ? value.decimalValue() : new BigDecimal(value.asText().trim());
         } catch (NumberFormatException ex) {
-            throw new com.nsure.common.exception.InvalidFieldException("payoutAmount", "Payout amount must be a number");
+            throw new com.nsure.common.exception.InvalidFieldException(field, label + " must be a number");
         }
         // Pula and thebe (NS-DAT-003): more than two decimal places is not an amount of money.
         if (amount.stripTrailingZeros().scale() > 2) {
-            throw new com.nsure.common.exception.InvalidFieldException("payoutAmount",
-                    "Payout amount can have at most two decimal places");
+            throw new com.nsure.common.exception.InvalidFieldException(field,
+                    label + " can have at most two decimal places");
         }
         return amount.setScale(2, RoundingMode.UNNECESSARY);
     }
@@ -2069,7 +2074,8 @@ public class PortfolioService {
         }
         InsuranceClaim claim = switch (action) {
             case "refer-up" -> claimWorkflow.referUp(ref, optional(input, "reason"), actor);
-            case "assess" -> claimWorkflow.assess(ref, optional(input, "note"), actor);
+            case "assess" -> claimWorkflow.assess(ref, optional(input, "note"),
+                    money(input, "recommendedAmount", "Recommended amount"), actor);
             case "approve" -> claimWorkflow.approve(ref, payoutAmount(input),
                     optional(input, "overrideReason"), optional(input, "fourEyesOverrideReason"),
                     optional(input, "evidenceOverrideReason"), optional(input, "reason"),
@@ -2746,7 +2752,34 @@ public class PortfolioService {
                 claimFinancials.related(row),
                 blank(row.getNotificationSource()),
                 blank(row.getExclusionNote()), row.getReferredLimit(), blank(row.getReferralNote()),
-                blank(row.getPayeeChangedBy()));
+                blank(row.getPayeeChangedBy()),
+                blank(row.getAssessmentNote()), row.getRecommendedAmount(), blank(row.getReferredBy()),
+                row.getReferredAt() == null ? "" : row.getReferredAt().withNano(0).toString(),
+                row.getPayoutVerifiedAt() == null ? "" : row.getPayoutVerifiedAt().withNano(0).toString(),
+                claimWorkflow.evidenceWaiverCeiling(), claimAuthority(row));
+    }
+
+    /**
+     * What the signed-in person may do on this claim (NS-23 to NS-26): the actions they may take now, why each other
+     * legal action is closed to them, and their claim approval limit against the payout being decided. Empty for a
+     * customer, or when nobody is signed in.
+     */
+    private PortfolioViews.ClaimAuthorityView claimAuthority(InsuranceClaim row) {
+        AppUser user = security.getAuthenticatedUserIfPresent();
+        if (user == null || !user.hasPermissionTo("READ_CLAIM")) {
+            return new PortfolioViews.ClaimAuthorityView(List.of(), Map.of(), false, null, null);
+        }
+        Map<String, String> blocked = new java.util.LinkedHashMap<>();
+        for (String action : ClaimWorkflow.allowedActions(row)) {
+            String why = claimWorkflow.blockedFor(row, action, user);
+            if (why != null) {
+                blocked.put(action, why);
+            }
+        }
+        boolean approves = user.hasPermissionTo("APPROVE_CLAIM");
+        BigDecimal limit = approves ? claimWorkflow.approvalLimitOf(user) : null;
+        return new PortfolioViews.ClaimAuthorityView(claimWorkflow.actionsFor(row, user), blocked, approves, limit,
+                claimWorkflow.decisionAmount(row));
     }
 
     /** A stored JSON trace for a view; null when there is none. */

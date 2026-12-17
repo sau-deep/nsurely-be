@@ -47,8 +47,12 @@ public class DistributionExtras {
     private final EvidenceChain audit;
     private final Outbox outbox;
 
+    /** Nsure 04: commission controls (duplicates, reversals, channel eligibility, rules, payment references). */
+    private final CommissionReconciliation controls;
+
     public DistributionExtras(JdbcTemplate jdbc, EntityManager em, PlatformSecurityContext security,
-            EvidenceChain audit, Outbox outbox) {
+            EvidenceChain audit, Outbox outbox, CommissionReconciliation controls) {
+        this.controls = controls;
         this.jdbc = jdbc;
         this.em = em;
         this.security = security;
@@ -276,6 +280,7 @@ public class DistributionExtras {
         out.put("subledgerPaid", ledgerPaid.abs());
         out.put("paymentDifference", paidBatches.subtract(ledgerPaid.abs()));
         out.put("batches", batches);
+        out.put("controls", controls.controls());
         return out;
     }
 

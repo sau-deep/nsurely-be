@@ -149,10 +149,40 @@ public class InsuranceClaim extends CoverRecord {
         return referralNote;
     }
 
+    // NS-26: when it was referred, so the higher-authority queue shows how long it has waited.
+    @Column(name = "referred_at")
+    private LocalDateTime referredAt;
+
+    public LocalDateTime getReferredAt() {
+        return referredAt;
+    }
+
     void referUp(java.math.BigDecimal limit, String by, String note) {
         this.referredLimit = limit;
         this.referredBy = by;
         this.referralNote = note;
+        this.referredAt = limit == null ? null : LocalDateTime.now();
+    }
+
+    // NS-25: what the assessor recommends paying, and their assessment note. Kept with the recommendation; the
+    // approver decides on this amount unless they record a reason to pay less.
+    @Column(name = "recommended_amount", precision = 19, scale = 2)
+    private java.math.BigDecimal recommendedAmount;
+
+    @Column(name = "assessment_note", length = 1000)
+    private String assessmentNote;
+
+    public java.math.BigDecimal getRecommendedAmount() {
+        return recommendedAmount;
+    }
+
+    public String getAssessmentNote() {
+        return assessmentNote;
+    }
+
+    void assessment(java.math.BigDecimal amount, String note) {
+        this.recommendedAmount = amount;
+        this.assessmentNote = note;
     }
 
     // §09 / NS-SH05-007: a settled claim is closed once its financial and recovery tasks are resolved or retained.
