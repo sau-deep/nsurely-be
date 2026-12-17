@@ -15,7 +15,7 @@ refuse to change or delete a row:
 
 ## Check at every start
 
-`ConsentEvidenceGuard` runs after the schema is migrated and before the web server accepts traffic. It reads `information_schema.TRIGGERS`.
+`ConsentEvidenceGuard` runs after the schema is migrated and before the web server accepts traffic. It reads `information_schema.TRIGGERS`. MySQL lists a trigger there only to an account that holds TRIGGER on the table, and the least-privilege runtime account does not. So for any guard it cannot see, it inserts a probe row in a transaction that is always rolled back and tries to UPDATE and DELETE only that row. A guard refuses with SQLSTATE 45000. No existing evidence row is touched.
 
 - **A trigger is missing:** the application refuses to start. The message names the missing trigger and what to grant.
 - **`nsure.consent-evidence.require-guard=false`:** the application starts, but the `consentEvidenceGuard` health contributor reports `DOWN`. Use this for diagnosis only.
