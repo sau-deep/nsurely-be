@@ -1,0 +1,34 @@
+databaseChangeLog:
+  # SCRUM-48 (QA follow-up to NS-09): a maker could not create the first rate table for a new individual product. A
+  # product and its plan exist in the catalogue only once a product configuration releases them, the release's rates
+  # check needs an approved table for that plan, and a table could only be created for a plan in the catalogue.
+  #
+  # A rate table may now be created for the plan of an unreleased product configuration: it records that configuration
+  # and has no catalogue product or plan until the configuration's release binds it to the plan it puts on sale. One
+  # such table per configuration.
+  - changeSet:
+      id: 270-unreleased-plan-rate-table
+      author: nsure
+      changes:
+        - dropNotNullConstraint:
+            tableName: ins_rate_table
+            columnName: product_id
+            columnDataType: bigint
+        - dropNotNullConstraint:
+            tableName: ins_rate_table
+            columnName: tier_id
+            columnDataType: bigint
+        - addColumn:
+            tableName: ins_rate_table
+            columns:
+              - column: {name: draft_config_id, type: bigint}
+        - addUniqueConstraint:
+            tableName: ins_rate_table
+            columnNames: draft_config_id
+            constraintName: uk_ins_rate_table_draft_config
+        - addForeignKeyConstraint:
+            baseTableName: ins_rate_table
+            baseColumnNames: draft_config_id
+            referencedTableName: ins_product_config
+            referencedColumnNames: id
+            constraintName: fk_ins_rate_table_draft_config

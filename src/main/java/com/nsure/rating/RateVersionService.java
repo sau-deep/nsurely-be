@@ -7,6 +7,7 @@ import com.nsure.controls.ControlService;
 import com.nsure.portfolio.CoverTier;
 import com.nsure.portfolio.InsurancePolicy;
 import com.nsure.portfolio.PolicyLifeCover;
+import com.nsure.portfolio.ProductConfiguration;
 import com.nsure.security.domain.AppUser;
 import com.nsure.security.exception.NoAuthorizationException;
 import com.nsure.security.service.PlatformSecurityContext;
@@ -83,6 +84,8 @@ public class RateVersionService {
      * the currency is the installation's; the main insured rows must be priced for the declared cover basis; life types
      * come from the plan's life assured rules; bands may not overlap. Rows come as a grid or as the canonical CSV (the
      * import format, whose product and plan columns must name this plan). Nothing is live until the draft is approved.
+     * SCRUM-48: the plan may be one an unreleased product configuration will release (a new product, or a new plan of
+     * one); the table is then created for that configuration and its release binds the table to the plan.
      */
     @Transactional
     public RateTableViews.Detail create(RateTableViews.Create body) {
@@ -95,18 +98,23 @@ public class RateVersionService {
         if (productName.isEmpty()) {
             throw new com.nsure.common.exception.InvalidFieldException("product", "Choose the product the table prices.");
         }
-        com.nsure.portfolio.InsuranceProduct product = em.createQuery(
-                        "select p from InsuranceProduct p where p.name = :name", com.nsure.portfolio.InsuranceProduct.class)
-                .setParameter("name", productName).getResultStream().findFirst()
-                .orElseThrow(() -> new com.nsure.common.exception.InvalidFieldException("product", "Product "
-                        + productName + " does not exist. Release the product first; its plans can then be rate-priced."));
         if (planName.isEmpty()) {
             throw new com.nsure.common.exception.InvalidFieldException("plan", "Choose the plan the table prices.");
         }
-        CoverTier tier = em.createQuery("select t from CoverTier t where t.product = :p and t.name = :name", CoverTier.class)
-                .setParameter("p", product).setParameter("name", planName).getResultStream().findFirst()
-                .orElseThrow(() -> new com.nsure.common.exception.InvalidFieldException("plan", productName
-                        + " has no plan " + planName + "."));
+        Optional<com.nsure.portfolio.InsuranceProduct> product = em.createQuery(
+                        "select p from InsuranceProduct p where p.name = :name", com.nsure.portfolio.InsuranceProduct.class)
+                .setParameter("name", productName).getResultStream().findFirst();
+        CoverTier tier = product.flatMap(p -> em.createQuery("select t from CoverTier t where t.product = :p"
+                        + " and t.name = :name", CoverTier.class)
+                .setParameter("p", p).setParameter("name", planName).getResultStream().findFirst()).orElse(null);
+        String wanted = body.configuration() == null || body.configuration().isBlank() ? null : body.configuration().trim();
+        ProductConfiguration config = null;
+        if (tier == null) {
+            config = unreleasedConfiguration(wanted, productName, planName, product.isPresent());
+        } else if (wanted != null) {
+            throw new com.nsure.common.exception.InvalidFieldException("configuration", productName + " – " + planName
+                    + " is on sale already; its rate table is created for the plan, not for configuration " + wanted + ".");
+        }
         String money = body.currency() == null || body.currency().isBlank() ? currency
                 : body.currency().trim().toUpperCase(java.util.Locale.ROOT);
         if (!currency.equals(money)) {
@@ -118,12 +126,26 @@ public class RateVersionService {
             throw new com.nsure.common.exception.InvalidFieldException("coverBasis", "Enter the main insured cover the"
                     + " rates are priced for, for example 25000.");
         }
-        // Serialise creation per plan; the unique tier constraint is the backstop across nodes.
-        em.lock(tier, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
-        rates.tableOf(tier).ifPresent(existing -> {
-            throw new ConflictException(productName + " – " + planName + " already has rate table " + existing.getRef()
-                    + ". Change its rates with a new version instead.");
-        });
+        if (tier != null) {
+            // Serialise creation per plan; the unique tier constraint is the backstop across nodes.
+            em.lock(tier, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+            rates.tableOf(tier).ifPresent(existing -> {
+                throw new ConflictException(productName + " – " + planName + " already has rate table " + existing.getRef()
+                        + ". Change its rates with a new version instead.");
+            });
+        } else {
+            // SCRUM-48: one table per unreleased plan, serialised on its configuration; the unique configuration
+            // constraint is the backstop across nodes.
+            em.lock(config, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+            for (RateTable existing : rates.unreleasedPlanTables()) {
+                if (existing.getDraftConfiguration().getId().equals(config.getId())
+                        || (existing.getProductName().equals(productName) && existing.getPlanName().equals(planName))) {
+                    throw new ConflictException(productName + " – " + planName + " already has rate table "
+                            + existing.getRef() + " (created for " + existing.getDraftConfiguration().getRef()
+                            + "). Change its rates with a new version instead.");
+                }
+            }
+        }
         List<RateTableViews.RowInput> rows;
         String source;
         if (body.csv() != null && !body.csv().isBlank()) {
@@ -140,9 +162,12 @@ public class RateVersionService {
             rows = body.rows() == null ? List.of() : body.rows();
             source = "MANUAL";
         }
-        RateTable table = new RateTable(rates.nextRef(), product, tier, money, basis.setScale(2, RoundingMode.HALF_UP),
-                actor.getUsername());
-        List<RateTableService.Row> valid = rates.validate(table, rates.rules(tier), rows);
+        RateTable table = tier != null
+                ? new RateTable(rates.nextRef(), tier.getProduct(), tier, money, basis.setScale(2, RoundingMode.HALF_UP),
+                        actor.getUsername())
+                : new RateTable(rates.nextRef(), config, money, basis.setScale(2, RoundingMode.HALF_UP),
+                        actor.getUsername());
+        List<RateTableService.Row> valid = rates.validate(table, rates.rules(table), rows);
         List<String> offBasis = valid.stream().filter(r -> r.lifeType().isSelfRelationship())
                 .filter(r -> r.cover().compareTo(basis) != 0)
                 .map(r -> r.lifeType().getRelationshipName() + " " + r.ageFrom() + "–" + r.ageTo() + ": cover "
@@ -161,9 +186,55 @@ public class RateVersionService {
         }
         RateTableViews.Detail detail = rates.saveDraft(table.getRef(), new RateTableViews.GridSave(null, rows), source);
         evidence.record(actor.getUsername(), "Created rate table", "Rate table", table.getRef(), table.getTitle()
+                + (config == null ? "" : " (unreleased plan of " + config.getRef() + ")")
                 + ", " + money + ", cover basis " + basis.stripTrailingZeros().toPlainString() + ", draft v1 ("
                 + rows.size() + " rows, " + source.toLowerCase(java.util.Locale.ROOT) + ")");
         return detail;
+    }
+
+    /**
+     * SCRUM-48: the unreleased product configuration that will release {@code productName} – {@code planName}: the one
+     * named, or else the only one. A configuration released onto a plan has published it, so it is not one of these.
+     * With none, the product or plan does not exist (the same refusals as before).
+     */
+    private ProductConfiguration unreleasedConfiguration(String ref, String productName, String planName,
+            boolean productExists) {
+        if (ref != null) {
+            ProductConfiguration config = em.createQuery("select c from ProductConfiguration c where c.ref = :r",
+                            ProductConfiguration.class).setParameter("r", ref).getResultStream().findFirst()
+                    .orElseThrow(() -> new com.nsure.common.exception.InvalidFieldException("configuration",
+                            "Product configuration " + ref + " does not exist."));
+            if (config.getPublishedTierId() != null) {
+                throw new com.nsure.common.exception.InvalidFieldException("configuration", ref + " is released already;"
+                        + " create the rate table for the plan it put on sale.");
+            }
+            if (!config.targetProductName().equals(productName) || !config.targetPlanName().equals(planName)) {
+                throw new com.nsure.common.exception.InvalidFieldException("plan", ref + " releases "
+                        + config.targetProductName() + " – " + config.targetPlanName() + ", not " + productName + " – "
+                        + planName + ".");
+            }
+            return config;
+        }
+        List<ProductConfiguration> drafts = em.createQuery("select c from ProductConfiguration c where"
+                        + " c.publishedTierId is null order by c.ref", ProductConfiguration.class).getResultList().stream()
+                .filter(c -> c.targetProductName().equals(productName) && c.targetPlanName().equals(planName))
+                .toList();
+        if (drafts.size() == 1) {
+            return drafts.get(0);
+        }
+        if (drafts.size() > 1) {
+            throw new com.nsure.common.exception.InvalidFieldException("configuration", "Several unreleased product"
+                    + " configurations release " + productName + " – " + planName + " ("
+                    + String.join(", ", drafts.stream().map(ProductConfiguration::getRef).toList())
+                    + "). Choose the one the table prices.");
+        }
+        if (!productExists) {
+            throw new com.nsure.common.exception.InvalidFieldException("product", "Product " + productName
+                    + " does not exist, and no product configuration releases it. Create its product configuration"
+                    + " first; its plan can then be rate-priced before release.");
+        }
+        throw new com.nsure.common.exception.InvalidFieldException("plan", productName + " has no plan " + planName
+                + ", and no product configuration releases it.");
     }
 
     // ── notice evidence and exceptions (NS-10) ──────────────────────────────────────────────────────────
@@ -346,7 +417,7 @@ public class RateVersionService {
             breakGlass = true;
         }
         List<RateTableItem> items = rates.items(version);
-        List<String> gaps = rates.gaps(items, rates.rules(table.getTier()));
+        List<String> gaps = rates.gaps(items, rates.rules(table));
         if (!gaps.isEmpty()) {
             throw new IllegalArgumentException("A version with gaps cannot be published:\n" + String.join("\n", gaps));
         }
@@ -515,7 +586,7 @@ public class RateVersionService {
             problems.add("it was approved by its own author");
         }
         List<RateTableItem> items = rates.items(version);
-        List<String> gaps = rates.gaps(items, rates.rules(table.getTier()));
+        List<String> gaps = rates.gaps(items, rates.rules(table));
         if (!gaps.isEmpty()) {
             problems.add("its rates have gaps (" + gaps.get(0) + ")");
         }
@@ -554,8 +625,8 @@ public class RateVersionService {
         data.put("eventKey", key);
         data.put("rateTable", table.getRef());
         data.put("version", version.getLabel());
-        data.put("product", table.getProduct().getName());
-        data.put("plan", table.getTier().getName());
+        data.put("product", table.getProductName());
+        data.put("plan", table.getPlanName());
         data.put("effectiveFrom", on.toString());
         data.put("approvedBy", version.getApprovedBy());
         data.put("noticeId", version.getNoticeId());
@@ -592,9 +663,11 @@ public class RateVersionService {
         RateTable table = rates.table(ref);
         RateTableVersion version = version(table, versionNo);
         CoverTier tier = table.getTier();
-        List<InsurancePolicy> book = em.createQuery("select p from InsurancePolicy p where p.product = :product"
-                        + " and p.tier = :tier and p.status in ('Active', 'Grace', 'Active - No Cover')", InsurancePolicy.class)
-                .setParameter("product", table.getProduct().getName())
+        // SCRUM-48: a plan that is not released yet has no policies in force.
+        List<InsurancePolicy> book = tier == null ? List.of() : em.createQuery("select p from InsurancePolicy p"
+                        + " where p.product = :product and p.tier = :tier"
+                        + " and p.status in ('Active', 'Grace', 'Active - No Cover')", InsurancePolicy.class)
+                .setParameter("product", table.getProductName())
                 .setParameter("tier", tier.getName())
                 .getResultList();
         String self = em.createQuery(
@@ -651,9 +724,9 @@ public class RateVersionService {
                 ? rates.currentVersion(table).orElseThrow(() -> new NotFoundException(ref + " has no published version"))
                 : version(table, versionNo);
         StringBuilder csv = new StringBuilder(CSV_HEADER).append('\n');
-        String code = table.getProduct().getName();
+        String code = table.getProductName();
         for (RateTableItem item : rates.items(version)) {
-            csv.append(csvCell(code)).append(',').append(csvCell(table.getTier().getName())).append(',')
+            csv.append(csvCell(code)).append(',').append(csvCell(table.getPlanName())).append(',')
                     .append(csvCell(item.getLifeType().getRelationshipName())).append(',')
                     .append(item.getAgeFrom()).append(',').append(item.getAgeTo()).append(',')
                     .append(item.getCoverAmount().stripTrailingZeros().toPlainString()).append(',')
@@ -670,11 +743,11 @@ public class RateVersionService {
     public ImportDryRun importDryRun(String ref, String csv) {
         actor("UPDATE_RATE_TABLE");
         RateTable table = rates.table(ref);
-        List<String> issues = new ArrayList<>(foreignRows(csv, table.getProduct().getName(), table.getTier().getName()));
+        List<String> issues = new ArrayList<>(foreignRows(csv, table.getProductName(), table.getPlanName()));
         List<RateTableViews.RowInput> rows = parse(csv, issues);
         if (issues.isEmpty()) {
             try {
-                rates.validate(table, rates.rules(table.getTier()), rows);
+                rates.validate(table, rates.rules(table), rows);
             } catch (IllegalArgumentException invalid) {
                 issues.addAll(List.of(invalid.getMessage().split("\n")));
             }
@@ -693,7 +766,7 @@ public class RateVersionService {
             throw new ConflictException("The file changed since its dry run. Run the import again to see the new diff.");
         }
         RateTable table = rates.table(ref);
-        List<String> issues = new ArrayList<>(foreignRows(csv, table.getProduct().getName(), table.getTier().getName()));
+        List<String> issues = new ArrayList<>(foreignRows(csv, table.getProductName(), table.getPlanName()));
         List<RateTableViews.RowInput> rows = parse(csv, issues);
         if (!issues.isEmpty()) {
             throw new IllegalArgumentException(String.join("\n", issues));

@@ -605,3 +605,6 @@ databaseChangeLog:
   - include:
       file: changes/269-consent-evidence-guard.yaml
       relativeToChangelogFile: true
+  - include:
+      file: changes/270-unreleased-plan-rate-table.yaml
+      relativeToChangelogFile: true
