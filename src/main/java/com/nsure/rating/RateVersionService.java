@@ -909,7 +909,8 @@ public class RateVersionService {
     }
 
     private static String pula(BigDecimal value) {
-        return value == null ? "—" : "P" + value.setScale(2, RoundingMode.HALF_UP).toPlainString();
+        // NS-34: "BWP 1,250" as on every other screen, never the bare "P" symbol.
+        return value == null ? "—" : com.nsure.common.Money.display(value);
     }
 
     private static String csvCell(String value) {

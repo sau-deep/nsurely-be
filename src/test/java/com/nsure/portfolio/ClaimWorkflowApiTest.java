@@ -644,6 +644,13 @@ class ClaimWorkflowApiTest {
                 .andExpect(jsonPath("$.eventCover.coverAmount").value(50000.0))
                 .andExpect(jsonPath("$.eventCover.beneficiariesOnEventDate[0]").value("Kabo Reserve"))
                 .andExpect(jsonPath("$.recoveries").isEmpty());
+        // NS-33: the claim shows the same paid-to date as the policy's premium account (not the next due date).
+        String account = mockMvc.perform(get("/collections/policies/" + policy).with(signedIn("admin", "password")))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String paidTo = JsonPath.read(account, "$.paidTo");
+        assertThat(paidTo).isNotNull().isEqualTo(JsonPath.read(account, "$.instalments[0].periodEnd"));
+        mockMvc.perform(get("/portfolio/claims/" + claim + "/financials").with(signedIn("admin", "password")))
+                .andExpect(jsonPath("$.eventCover.paidTo").value(paidTo));
         mockMvc.perform(get("/portfolio/history/claim/" + claim).with(signedIn("admin", "password")))
                 .andExpect(jsonPath("$[?(@.action == 'Approved')].details").value(org.hamcrest.Matchers.hasItem(
                         org.hamcrest.Matchers.containsString("evidence outstanding: Death certificate"))));

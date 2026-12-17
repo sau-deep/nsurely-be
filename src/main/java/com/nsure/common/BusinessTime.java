@@ -23,7 +23,27 @@ public class BusinessTime {
 
     /** Today in the insurer's time zone. */
     public static LocalDate today() {
-        return LocalDate.now(zone);
+        return today(java.time.Clock.systemUTC());
+    }
+
+    /** Today in the insurer's time zone on the given clock (a test's fixed instant). */
+    static LocalDate today(java.time.Clock clock) {
+        return dateOf(clock.instant());
+    }
+
+    /**
+     * The business date an instant falls on (NS-33): a UTC instant at 22:00 or later is already the next day in
+     * Africa/Gaborone. Date-only values (due, paid-to, effective, event dates) are business dates; they carry no
+     * time and no zone and are never shifted again on the way to the screen.
+     */
+    public static LocalDate dateOf(java.time.Instant instant) {
+        return instant == null ? null : instant.atZone(zone).toLocalDate();
+    }
+
+    /** The business date of a recorded-at time kept on the server clock. */
+    public static LocalDate dateOf(java.time.LocalDateTime serverClock) {
+        return serverClock == null ? null : serverClock.atZone(ZoneId.systemDefault()).withZoneSameInstant(zone)
+                .toLocalDate();
     }
 
     /** The time now on the insurer's wall clock, for text a person reads (a document's "issued" stamp). */

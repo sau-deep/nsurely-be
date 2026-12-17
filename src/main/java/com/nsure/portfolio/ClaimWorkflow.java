@@ -1561,10 +1561,12 @@ public class ClaimWorkflow {
         LocalDate start = policy.getCoverStartDate();
         String state = start == null || start.isAfter(event) ? "Not yet in cover" : stateOn(policy, event);
         int waiting = policies.terms(policy).getWaitingPeriodDays();
+        // NS-33: paid to comes from the same ledger calculation as the policy account, not the next due date.
+        LocalDate paidTo = policies.paidTo(policy);
         return new PortfolioViews.EventCoverView(event.toString(), state == null ? PolicyWorkflow.ACTIVE : state,
                 coverInForceOn(policy, event), start == null ? null : start.toString(), waiting,
                 start == null ? null : start.plusDays(waiting).toString(), claim.getAmount(),
-                policy.getNextPremiumDue() == null ? null : policy.getNextPremiumDue().toString(),
+                paidTo == null ? null : paidTo.toString(),
                 policy.getGracePeriodEnd() == null ? null : policy.getGracePeriodEnd().toString(),
                 policies.beneficiariesOn(policy, event).stream().map(PolicyBeneficiary::getFullName).toList());
     }
