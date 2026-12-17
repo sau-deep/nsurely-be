@@ -89,6 +89,9 @@ class ConsentEvidenceGuardMySqlTest {
         String schema = "nsure_it_" + id;
         String migrator = "mig_" + id;
         String runtime = "run_" + id;
+        // CREATE DATABASE / CREATE USER / GRANT take no bind parameters, so the names are concatenated; they are
+        // generated here from a UUID and can only ever be lower-case hex with a fixed prefix.
+        assertThat(id).matches("[0-9a-f]{10}");
         try (Connection c = DriverManager.getConnection(URL + OPTIONS, ADMIN, ADMIN_PASSWORD);
                 Statement s = c.createStatement()) {
             var rs = s.executeQuery("SELECT @@log_bin");
