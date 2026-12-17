@@ -76,7 +76,7 @@ jobs:
 
   deploy:
     name: Deploy this service
-    needs: build
+    needs: [build, mysql-migration]
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     environment:

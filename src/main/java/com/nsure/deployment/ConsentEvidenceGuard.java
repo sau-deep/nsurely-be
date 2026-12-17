@@ -126,8 +126,10 @@ public class ConsentEvidenceGuard implements SmartInitializingSingleton, HealthI
     /** Privileges of the account this application runs as that would let it drop or replace the guards. */
     private static List<String> runtimePrivileges(JdbcTemplate jdbc) {
         try {
-            String grantee = "'" + jdbc.queryForObject("SELECT SUBSTRING_INDEX(CURRENT_USER(), '@', 1)", String.class)
-                    + "'@'" + jdbc.queryForObject("SELECT SUBSTRING_INDEX(CURRENT_USER(), '@', -1)", String.class) + "'";
+            // CURRENT_USER() is user@host; a host never contains '@' but a user name may, so split at the last one.
+            String account = jdbc.queryForObject("SELECT CURRENT_USER()", String.class);
+            int at = account.lastIndexOf('@');
+            String grantee = "'" + account.substring(0, at) + "'@'" + account.substring(at + 1) + "'";
             Set<String> held = new TreeSet<>();
             held.addAll(jdbc.queryForList("SELECT PRIVILEGE_TYPE FROM information_schema.USER_PRIVILEGES"
                     + " WHERE GRANTEE = ? AND PRIVILEGE_TYPE IN ('TRIGGER', 'SUPER')", String.class, grantee));
