@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,8 +41,12 @@ public class ConsentEvidenceGuard implements SmartInitializingSingleton, HealthI
 
     private final DataSource dataSource;
     private final boolean required;
-    private volatile Status cached;
-    private volatile long cachedAt;
+
+    private record Cached(Status status, long at) {
+    }
+
+    private static final long CACHE_NANOS = TimeUnit.MINUTES.toNanos(5);
+    private final AtomicReference<Cached> cache = new AtomicReference<>();
 
     public ConsentEvidenceGuard(DataSource dataSource,
             @Value("${nsure.consent-evidence.require-guard:true}") boolean required) {
@@ -60,8 +66,7 @@ public class ConsentEvidenceGuard implements SmartInitializingSingleton, HealthI
     @Override
     public void afterSingletonsInstantiated() {
         Status status = check();
-        cached = status;
-        cachedAt = System.nanoTime();
+        cache.set(new Cached(status, System.nanoTime()));
         if (!status.mysql()) {
             log.info("Consent evidence: {}", status.diagnostic());
             return;
@@ -94,13 +99,18 @@ public class ConsentEvidenceGuard implements SmartInitializingSingleton, HealthI
 
     /** The last check if it is under five minutes old: health is polled, and a probe each poll is needless. */
     private Status cachedCheck() {
-        Status status = cached;
-        if (status == null || System.nanoTime() - cachedAt > java.util.concurrent.TimeUnit.MINUTES.toNanos(5)) {
-            status = check();
-            cached = status;
-            cachedAt = System.nanoTime();
+        Cached last = cache.get();
+        if (last != null && System.nanoTime() - last.at() <= CACHE_NANOS) {
+            return last.status();
         }
-        return status;
+        synchronized (cache) {
+            last = cache.get();
+            if (last == null || System.nanoTime() - last.at() > CACHE_NANOS) {
+                last = new Cached(check(), System.nanoTime());
+                cache.set(last);
+            }
+            return last.status();
+        }
     }
 
     /** Reads the triggers (and the runtime account's privileges) from information_schema. */
@@ -128,13 +138,26 @@ public class ConsentEvidenceGuard implements SmartInitializingSingleton, HealthI
         // information_schema.TRIGGERS only lists triggers on tables the account holds TRIGGER on, and the
         // least-privilege runtime role does not: what it cannot see, it proves by asking the database to do it.
         boolean probed = false;
+        String probeFailure = null;
         if (found.size() < GUARDS.size()) {
-            found.addAll(probe());
-            probed = true;
+            try {
+                found.addAll(probe());
+                probed = true;
+            } catch (SQLException e) {
+                probeFailure = e.getMessage();
+            }
         }
         List<String> missing = new ArrayList<>();
         GUARDS.values().stream().sorted().filter(g -> !found.contains(g)).forEach(missing::add);
         List<String> privileges = runtimePrivileges(jdbc);
+        if (probeFailure != null) {
+            // Fail closed, but say what actually happened: the guards are unproven, not known to be absent.
+            return new Status(true, List.copyOf(found), List.copyOf(missing), privileges, "could not verify "
+                    + String.join(" and ", missing) + " on " + TABLE + ": the runtime account cannot list triggers"
+                    + " and the rolled-back probe row itself failed (" + probeFailure + "). Check that the runtime"
+                    + " account holds INSERT, UPDATE and DELETE on " + TABLE + " and that the table matches the"
+                    + " migrations. See docs/CONSENT_EVIDENCE_GUARD.md.");
+        }
         String diagnostic = missing.isEmpty()
                 ? TABLE + " refuses UPDATE and DELETE (" + String.join(", ", found) + ")"
                         + (probed ? ", proven by a rolled-back probe row." : ".")
@@ -151,7 +174,7 @@ public class ConsentEvidenceGuard implements SmartInitializingSingleton, HealthI
      * probe row and try to UPDATE and then DELETE only that row. A guard refuses with SQLSTATE 45000. No existing
      * evidence row is read or touched, and a rolled-back transaction never reaches the binary log.
      */
-    private Set<String> probe() {
+    private Set<String> probe() throws SQLException {
         Set<String> enforced = new TreeSet<>();
         try (Connection c = dataSource.getConnection()) {
             boolean autoCommit = c.getAutoCommit();
@@ -163,7 +186,9 @@ public class ConsentEvidenceGuard implements SmartInitializingSingleton, HealthI
                 insert.executeUpdate();
                 long id;
                 try (var keys = insert.getGeneratedKeys()) {
-                    keys.next();
+                    if (!keys.next()) {
+                        throw new SQLException("INSERT into " + TABLE + " returned no generated key");
+                    }
                     id = keys.getLong(1);
                 }
                 if (refused(c, "UPDATE " + TABLE + " SET recorded_by = recorded_by WHERE id = ?", id)) {
@@ -176,8 +201,6 @@ public class ConsentEvidenceGuard implements SmartInitializingSingleton, HealthI
                 c.rollback();
                 c.setAutoCommit(autoCommit);
             }
-        } catch (SQLException e) {
-            log.warn("Consent evidence: could not probe {} ({}).", TABLE, e.getMessage());
         }
         return enforced;
     }
