@@ -24,7 +24,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * page limit), previewed as a sample, published only by a second person with its sample's hash, and a document
  * generated from it records the template version and checksum.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-document-templates;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-document-templates")
 @AutoConfigureMockMvc
 class DocumentTemplateApiTest {
 

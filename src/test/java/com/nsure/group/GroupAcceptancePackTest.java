@@ -36,7 +36,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * income-benefit review interval) are tested as mechanisms with the values set in the test. The CI survival boundary is
  * in {@code GroupBenefitPacksApiTest}; group treaty change has no mechanism yet.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-group;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-group")
 @AutoConfigureMockMvc
 class GroupAcceptancePackTest {
 

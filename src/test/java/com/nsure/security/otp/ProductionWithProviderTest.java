@@ -18,7 +18,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.test.context.TestPropertySource;
 
 /** The prod profile with a messaging provider: every sign-up gets its own random code, and 123456 is refused. */
-@TestPropertySource(properties = "spring.datasource.url=jdbc:h2:mem:nsure-prod-provider;DB_CLOSE_DELAY=-1")
+@TestPropertySource(properties = "spring.datasource.url=jdbc:h2:mem:nsure-prod-provider")
 class ProductionWithProviderTest extends ProductionProfileSupport {
 
     record Sent(OneTimeCodes.Purpose purpose, String destination, String code) {

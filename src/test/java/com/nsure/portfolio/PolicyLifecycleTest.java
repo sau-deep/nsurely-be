@@ -26,7 +26,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** The target policy state machine (spec 10 §1.3, Tap Cover TC-17…TC-24) and race-free references (BR-59). */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-policy-lifecycle;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-policy-lifecycle")
 @AutoConfigureMockMvc
 class PolicyLifecycleTest {
 

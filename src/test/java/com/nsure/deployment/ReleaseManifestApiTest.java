@@ -15,7 +15,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** NS-REL-001: one signed manifest of code, database and configuration; the same state signs the same. */
-@SpringBootTest(properties = {"spring.datasource.url=jdbc:h2:mem:nsure-release-manifest;DB_CLOSE_DELAY=-1",
+@SpringBootTest(properties = {"spring.datasource.url=jdbc:h2:mem:nsure-release-manifest",
         "nsure.release.rollback-to=0.0.1-previous"})
 @AutoConfigureMockMvc
 class ReleaseManifestApiTest {

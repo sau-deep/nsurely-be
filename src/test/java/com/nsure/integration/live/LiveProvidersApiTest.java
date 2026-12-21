@@ -35,7 +35,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** OCR, signing, identity, card payments and monitoring call a contracted HTTP provider. */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-live-providers;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-live-providers")
 @AutoConfigureMockMvc
 class LiveProvidersApiTest {
 

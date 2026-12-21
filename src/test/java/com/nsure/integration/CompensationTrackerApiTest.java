@@ -19,7 +19,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 /** NS-TXN-004: a compensating event shows each leg it must correct, the original event, and stays an exception until done. */
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:nsure-compensations;DB_CLOSE_DELAY=-1",
+        "spring.datasource.url=jdbc:h2:mem:nsure-compensations",
         "nsure.integration.dispatch-delay-ms=3600000"})
 @AutoConfigureMockMvc
 class CompensationTrackerApiTest {

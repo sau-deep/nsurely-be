@@ -19,7 +19,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /** Party merge (AT-SH01-01/02), wording library, extracts and governed assistants (NS-AIG-001/004/006). */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-platform;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-platform")
 @AutoConfigureMockMvc
 class PlatformServicesApiTest {
 

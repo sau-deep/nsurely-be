@@ -22,7 +22,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * policy gets none of its data through the portal, its documents, its declaration, payment, beneficiary or claim
  * routes, the service desk or identity evidence, nor through any staff route.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-customer-scope;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-customer-scope")
 @AutoConfigureMockMvc
 class CustomerScopeApiTest {
 

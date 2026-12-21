@@ -25,7 +25,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 /** Round 9 of the pending work: statement manifests, refused settlement notices, agent evidence upload. */
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:nsure-round-nine;DB_CLOSE_DELAY=-1",
+        "spring.datasource.url=jdbc:h2:mem:nsure-round-nine",
         "nsure.documents.dir=target/test-documents/round9"
 })
 @AutoConfigureMockMvc

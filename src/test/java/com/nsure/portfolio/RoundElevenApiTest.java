@@ -30,7 +30,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * notices and the claim decision review route (NS-SH09B-001, NS-SH05-004), the installation currency (NS-SH08-001),
  * and the OpenAPI description and metrics (NS-API-003, NS-NFR-007).
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-round-eleven;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-round-eleven")
 @AutoConfigureMockMvc
 @org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability(tracing = false)
 class RoundElevenApiTest {

@@ -48,7 +48,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * </ul>
  */
 @SuppressWarnings("unchecked")
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-commission-controls;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-commission-controls")
 @AutoConfigureMockMvc
 class CommissionDistributionControlsApiTest {
 

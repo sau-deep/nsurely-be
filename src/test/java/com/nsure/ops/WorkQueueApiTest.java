@@ -27,7 +27,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * a supervisor assigns, the modules respect the owner, and TaskAssigned / SlaBreached / CaseOpened / ApprovalGranted
  * are published (SH10 events).
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-work-queue;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-work-queue")
 @AutoConfigureMockMvc
 class WorkQueueApiTest {
 

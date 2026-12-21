@@ -21,7 +21,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * NS-GL02-002: a category amendment is validated against the product and held until a different person approves
  * it; the terms change only on approval, and a rejection leaves them as they were.
  */
-@SpringBootTest(properties = {"spring.datasource.url=jdbc:h2:mem:nsure-category-approval;DB_CLOSE_DELAY=-1",
+@SpringBootTest(properties = {"spring.datasource.url=jdbc:h2:mem:nsure-category-approval",
         "nsure.group.category-amendment-approval=true"})
 @AutoConfigureMockMvc
 class CategoryAmendmentApprovalTest {

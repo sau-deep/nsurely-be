@@ -16,7 +16,7 @@ import org.springframework.test.context.TestPropertySource;
  * The prod profile with no messaging provider: sign-up and staff sign-in are refused, and the demo code 123456 is
  * never accepted in their place.
  */
-@TestPropertySource(properties = "spring.datasource.url=jdbc:h2:mem:nsure-prod-no-provider;DB_CLOSE_DELAY=-1")
+@TestPropertySource(properties = "spring.datasource.url=jdbc:h2:mem:nsure-prod-no-provider")
 class ProductionWithoutProviderTest extends ProductionProfileSupport {
 
     @Test

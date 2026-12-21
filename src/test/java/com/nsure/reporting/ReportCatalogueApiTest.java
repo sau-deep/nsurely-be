@@ -19,7 +19,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** SH13: report definitions in a catalogue; each run stores the snapshot it produced; the schedule runs once a day. */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-report-catalogue;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-report-catalogue")
 @AutoConfigureMockMvc
 class ReportCatalogueApiTest {
 

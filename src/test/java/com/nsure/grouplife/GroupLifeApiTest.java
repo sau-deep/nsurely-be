@@ -19,7 +19,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /** Group lifecycle (NS-GL01-001..006, NS-GL02-002/003, NS-GL05-005/006, NS-GL06, AT-GL01-01/03, AT-GL02-01, AT-GL06-01/02). */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-grouplife;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-grouplife")
 @AutoConfigureMockMvc
 class GroupLifeApiTest {
 

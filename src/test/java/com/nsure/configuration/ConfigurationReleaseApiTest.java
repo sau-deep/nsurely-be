@@ -26,7 +26,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * separate duties, new business must satisfy the active policy form, and an old policy keeps validating against the
  * form it was issued under after a stricter form is activated.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-configuration;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-configuration")
 @AutoConfigureMockMvc
 class ConfigurationReleaseApiTest {
 

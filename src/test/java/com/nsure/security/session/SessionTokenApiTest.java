@@ -25,7 +25,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * NS-SH11-001: the browser holds an expiring session token, never the password. Staff and partners get that token
  * only after the server has verified their one-time code; their password alone opens nothing.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-sessions;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-sessions")
 @AutoConfigureMockMvc
 class SessionTokenApiTest {
 

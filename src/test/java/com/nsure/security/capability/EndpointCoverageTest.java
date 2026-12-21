@@ -30,7 +30,7 @@ import org.springframework.web.util.pattern.PathPatternParser;
  * Every endpoint must have an explicit rule in {@link ApiAccessRules}. Without one the security filter denies it
  * to everybody, so a new endpoint with no access decision fails here instead of failing silently in production.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-coverage;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-coverage")
 class EndpointCoverageTest {
 
     private static final Pattern VARIABLE = Pattern.compile("\\{([^}:]+)(?::([^}]*))?}");

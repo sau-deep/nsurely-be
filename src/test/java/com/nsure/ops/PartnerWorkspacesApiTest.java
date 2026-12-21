@@ -23,7 +23,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * employer sends a census, a lender sends a loan with the borrower's consent and permitted purpose and a balance
  * file; staff process each through the owning module and the partner sees the result.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-partner-workspaces;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-partner-workspaces")
 @AutoConfigureMockMvc
 class PartnerWorkspacesApiTest {
 

@@ -16,7 +16,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** Partner portals (section 04), work queue and calendar (NS-SH10-001/002/005), documents (NS-SH09A-005/006), payouts. */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-ops;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-ops")
 @AutoConfigureMockMvc
 class OpsApiTest {
 

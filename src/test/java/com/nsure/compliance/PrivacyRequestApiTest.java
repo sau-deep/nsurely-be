@@ -21,7 +21,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * NS-SH11-006: a data-subject request is logged with its due date, nothing is released before the requester's
  * identity is verified, and it is decided by someone other than the person who logged it.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-privacy;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-privacy")
 @AutoConfigureMockMvc
 class PrivacyRequestApiTest {
 

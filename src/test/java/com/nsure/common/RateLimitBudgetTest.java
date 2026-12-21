@@ -13,7 +13,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** NS-NFR-010: a caller over its per-minute budget gets 429 with Retry-After; the health probe is never limited. */
-@SpringBootTest(properties = {"spring.datasource.url=jdbc:h2:mem:nsure-rate-budget;DB_CLOSE_DELAY=-1",
+@SpringBootTest(properties = {"spring.datasource.url=jdbc:h2:mem:nsure-rate-budget",
         "nsure.rate-limit.requests-per-minute=5", "nsure.rate-limit.writes-per-minute=2"})
 @AutoConfigureMockMvc
 class RateLimitBudgetTest {

@@ -31,7 +31,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * (NS-API-003/004), tamper-evident audit evidence (NS-SH11-005, AT-SH11-03) and stale-version refusal (NS-TXN-001).
  */
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:nsure-foundations;DB_CLOSE_DELAY=-1",
+        "spring.datasource.url=jdbc:h2:mem:nsure-foundations",
         "nsure.integration.dispatch-delay-ms=3600000"})
 @AutoConfigureMockMvc
 @org.springframework.context.annotation.Import(PlatformFoundationsApiTest.SupersedingConsumer.class)

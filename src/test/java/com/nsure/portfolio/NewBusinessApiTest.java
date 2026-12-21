@@ -26,7 +26,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * issue, the portal purchase is an underwritten application with disclosures, and quotes name their product terms.
  */
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:nsure-new-business;DB_CLOSE_DELAY=-1",
+        "spring.datasource.url=jdbc:h2:mem:nsure-new-business",
         "nsure.new-business.direct-issue-enabled=false",
         "nsure.new-business.portal-disclosures-required=true"})
 @AutoConfigureMockMvc

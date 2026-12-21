@@ -26,7 +26,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * member underwriting queue (GL03), the arrears queue, policy-year references and renewal comparison (GL05), and the
  * lender's bordereau history (GL06).
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-grouplife;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-grouplife")
 @AutoConfigureMockMvc
 class GroupWorkspaceApiTest {
 

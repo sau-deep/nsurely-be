@@ -18,7 +18,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /** Round 4 of the pending work. */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-round-four;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-round-four")
 @AutoConfigureMockMvc
 class RoundFourApiTest {
 

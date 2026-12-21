@@ -27,7 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * assess → approve (four-eyes) → pay, or reject with a reason.
  */
 @SuppressWarnings("unchecked")
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-claim-workflow;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-claim-workflow")
 @AutoConfigureMockMvc
 class ClaimWorkflowApiTest {
 

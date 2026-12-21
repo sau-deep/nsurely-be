@@ -35,7 +35,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * resolve / reopen / close with history, and customer self-service limited to the customer's own cases.
  */
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:nsure-service-desk;DB_CLOSE_DELAY=-1",
+        "spring.datasource.url=jdbc:h2:mem:nsure-service-desk",
         "nsure.communications.dispatch-delay-ms=3600000"})
 @AutoConfigureMockMvc
 class ServiceDeskApiTest {

@@ -39,7 +39,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * WhatsApp provider's template approval (BP-COMMS). Its own database, because it changes shared templates and rules.
  */
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:nsure-communication-rules;DB_CLOSE_DELAY=-1",
+        "spring.datasource.url=jdbc:h2:mem:nsure-communication-rules",
         "nsure.communications.dispatch-delay-ms=3600000"})
 @AutoConfigureMockMvc
 class CommunicationDeliveryRulesApiTest {

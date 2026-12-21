@@ -21,7 +21,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * version — and refuses an unsupported or mismatched one instead of guessing; with manual premiums switched off, a
  * record without a plan is refused for a product sold through plans.
  */
-@SpringBootTest(properties = {"spring.datasource.url=jdbc:h2:mem:nsure-rating-inputs;DB_CLOSE_DELAY=-1",
+@SpringBootTest(properties = {"spring.datasource.url=jdbc:h2:mem:nsure-rating-inputs",
         "nsure.rating.manual-premium-allowed=false"})
 @AutoConfigureMockMvc
 class RatingInputsApiTest {

@@ -27,7 +27,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** Tap Cover pricing (spec 02 §6.4, the Phase 2 exit criterion of spec 09) and the rate administration of spec 11. */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-rate-workflow;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-rate-workflow")
 @AutoConfigureMockMvc
 class RateVersionWorkflowTest {
 

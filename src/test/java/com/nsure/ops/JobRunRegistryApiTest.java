@@ -19,7 +19,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** NS-OPS-001: job runs are recorded with owner and outcome, overlapping runs are skipped, restarts are audited. */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-job-registry;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-job-registry")
 @AutoConfigureMockMvc
 class JobRunRegistryApiTest {
 

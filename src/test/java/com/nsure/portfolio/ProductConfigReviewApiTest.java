@@ -24,7 +24,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * was never submitted for review, the maker never activates their own content, and activation and withdrawal are
  * published (ProductActivated, ProductWithdrawn).
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-product-config-review;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-product-config-review")
 @AutoConfigureMockMvc
 class ProductConfigReviewApiTest {
 

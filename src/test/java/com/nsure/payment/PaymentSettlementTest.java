@@ -32,7 +32,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * exactly one payment, one activation and one issue event.
  */
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:nsure-payment-settlement;DB_CLOSE_DELAY=-1",
+        "spring.datasource.url=jdbc:h2:mem:nsure-payment-settlement",
         "nsure.payments.card-gateway=SIMULATOR",
         "nsure.payments.public-base-url=http://localhost/api",
         "nsure.payments.ui-base-url=http://localhost/#"})

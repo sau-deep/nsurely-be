@@ -28,7 +28,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 /** §11 batch contract / NS-SH12-002: the manifest is validated before staging, and an acknowledgement is produced. */
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:nsure-batch-gateway;DB_CLOSE_DELAY=-1",
+        "spring.datasource.url=jdbc:h2:mem:nsure-batch-gateway",
         "nsure.integration.dispatch-delay-ms=3600000"})
 @AutoConfigureMockMvc
 class BatchGatewayApiTest {

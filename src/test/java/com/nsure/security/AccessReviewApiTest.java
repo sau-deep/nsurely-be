@@ -21,7 +21,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * Access recertification (NS-SH11-007): a reviewer keeps or flags every login with access, never their own; the
  * review closes only when complete, and flagged access is alerted to the identity administrators.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-test;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-test")
 @AutoConfigureMockMvc
 class AccessReviewApiTest {
 
