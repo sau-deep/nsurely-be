@@ -1,6 +1,6 @@
-# Nsure 01: product release sign-offs and configurable maker-checker controls
+# nsurely 01: product release sign-offs and configurable maker-checker controls
 
-This covers finding NS-03 from `Nsure_UI_Test_Report_2026-12-07` (tested BE b708f9f / FE 054063a). It is sequence 01
+This covers finding NS-03 from `nsurely_UI_Test_Report_2026-12-07` (tested BE b708f9f / FE 054063a). It is sequence 01
 of 10 and sets up the shared maker-checker policy, role identities and audit contract that later tickets build on.
 The checklist and button-state integration it touches is finished with SCRUM-6 (NS-04). It is demo/QA scope only,
 with no production changes. Every control is enforced on the server. The frontend only decides what it shows and
@@ -16,7 +16,7 @@ be overwritten, and it was keyed by version number, not by an approval. Two more
 - `PUT /portfolio/product-configs/{ref}` with `status: Active` (`activateFromSave`) never checked them.
 - The scheduled `promoteDue` job made a Scheduled row Active without checking anything.
 
-**Change (backend, `sau-deep/nsure-be`)**
+**Change (backend, `sau-deep/nsurely-be`)**
 
 - **Immutable revision.** Approving a release opens a `prod_release_revision`. It holds the frozen manifest
   checksum, the version, the maker and the approver (username and user id), the required functions and the
@@ -71,7 +71,7 @@ be overwritten, and it was keyed by version number, not by an approval. Two more
 - **Migration** `260-release-signoff-segregation`. Releases already in Approved get an open revision. Their earlier
   sign-offs, which have no revision, no longer count.
 
-**Change (frontend, `TechBulls-Sais/Nsure-fe`)**
+**Change (frontend, `TechBulls-Sais/nsurely-fe`)**
 
 - The release drawer has a "Functional sign-offs" section. For each function it shows "Signed off", "Rejected",
   "Outstanding" or "Not required", with who signed or who still can. The sign-off and reject buttons appear only for
@@ -133,5 +133,5 @@ be overwritten, and it was keyed by version number, not by an approval. Two more
 
 - Rows that were already Scheduled before migration 260 have no `RELEASED` revision. The promotion job holds them
   until they go through approval and sign-off again. None exist in the seeded data.
-- `nsure.product.release-signoffs` stays a deployment property, so older tests can run without sign-offs. It is not
+- `nsurely.product.release-signoffs` stays a deployment property, so older tests can run without sign-offs. It is not
   an administrative toggle, and no role or API changes it.

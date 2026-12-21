@@ -1,5 +1,5 @@
 # Local installation: the contracted provider endpoints run inside this process.
-nsure:
+nsurely:
   otp:
     sender: LIVE
   documents:

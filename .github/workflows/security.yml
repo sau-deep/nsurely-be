@@ -84,7 +84,7 @@ jobs:
         run: mvn -B -q org.cyclonedx:cyclonedx-maven-plugin:2.9.1:makeAggregateBom -DoutputFormat=json
       - uses: actions/upload-artifact@v7
         with:
-          name: nsure-be-sbom
+          name: nsurely-be-sbom
           path: target/bom.json
           if-no-files-found: error
           retention-days: 90

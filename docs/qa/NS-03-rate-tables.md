@@ -1,11 +1,11 @@
-# Nsure 03: rate table creation, approval and notice scheduling
+# nsurely 03: rate table creation, approval and notice scheduling
 
-This covers findings NS-09, NS-10 and NS-11 from `Nsure_UI_Test_Report_2026-12-07` (tested BE b708f9f / FE 054063a).
-It is sequence 03 of 10. It uses the plan identity and cover-basis contract from Nsure 02: a plan is a `CoverTier`,
+This covers findings NS-09, NS-10 and NS-11 from `nsurely_UI_Test_Report_2026-12-07` (tested BE b708f9f / FE 054063a).
+It is sequence 03 of 10. It uses the plan identity and cover-basis contract from nsurely 02: a plan is a `CoverTier`,
 and a rate version is priced for the main insured's cover. Scope is demo/QA only, with no production changes. Every
 rule is enforced on the server. The frontend shows what the server answers, and its own checks only warn earlier.
 
-Repositories: backend `sau-deep/nsure-be` (branch `ns-03-rate-tables`), frontend `TechBulls-Sais/Nsure-fe` (branch
+Repositories: backend `sau-deep/nsurely-be` (branch `ns-03-rate-tables`), frontend `TechBulls-Sais/nsurely-fe` (branch
 `ns-03-rate-tables`).
 
 ## NS-09: a new product could not get a rate table (High)
@@ -20,7 +20,7 @@ released through Product studio was priced at its flat premium and could never b
   - The product and plan must exist. Otherwise the request is refused with 400 on that field.
   - A plan has at most one table. The tier is locked, and the unique constraint `uk_ins_rate_table_tier` backs this
     up. A second table for the same plan is refused with 409.
-  - `currency` must be the installation's (`nsure.insurer.currency`, default BWP).
+  - `currency` must be the installation's (`nsurely.insurer.currency`, default BWP).
   - `coverBasis` must be greater than 0, with at most 2 decimals. Every Main Insured cover must equal it.
   - Rows go through the same validation as every draft: life type, age bands with no overlaps or gaps per life type,
     and amounts with at most 2 decimals within the column maxima.
@@ -107,7 +107,7 @@ author with 403 only after the dialog was filled in.
   - New tables `ins_rate_notice` and `ins_rate_notice_exception`.
   - Control `rate.notice_record_days` (DURATION, 5, range 0–30).
   - Permission `APPROVE_RATE_NOTICE_EXCEPTION` granted to Compliance & Auditor.
-- Unchanged defaults: `rate.notice_days` 90, `nsure.insurer.currency` BWP, and `nsure.insurer.timezone`
+- Unchanged defaults: `rate.notice_days` 90, `nsurely.insurer.currency` BWP, and `nsurely.insurer.timezone`
   Africa/Gaborone in production.
 
 ## Automated tests

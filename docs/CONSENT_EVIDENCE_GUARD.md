@@ -18,7 +18,7 @@ refuse to change or delete a row:
 `ConsentEvidenceGuard` runs after the schema is migrated and before the web server accepts traffic. It reads `information_schema.TRIGGERS`. MySQL lists a trigger there only to an account that holds TRIGGER on the table, and the least-privilege runtime account does not. So for any guard it cannot see, it inserts a probe row in a transaction that is always rolled back and tries to UPDATE and DELETE only that row. A guard refuses with SQLSTATE 45000. No existing evidence row is touched.
 
 - **A trigger is missing:** the application refuses to start. The message names the missing trigger and what to grant.
-- **`nsure.consent-evidence.require-guard=false`:** the application starts, but the `consentEvidenceGuard` health contributor reports `DOWN`. Use this for diagnosis only.
+- **`nsurely.consent-evidence.require-guard=false`:** the application starts, but the `consentEvidenceGuard` health contributor reports `DOWN`. Use this for diagnosis only.
 - **The runtime account holds `TRIGGER` or `SUPER`:** a warning is logged, because that account could drop the triggers.
 - **Not MySQL (the embedded H2 used by tests and local demos):** the check reports that the read-only entity is the only control. It does not block the start.
 
@@ -28,10 +28,10 @@ refuse to change or delete a row:
 
 Binary logging is on by default. With binary logging on, `CREATE TRIGGER` needs `SUPER`, or the server needs `log_bin_trust_function_creators=1`.
 
-### Migrator (`NSURE_DB_MIGRATOR_USER`, used by the migrate job only)
+### Migrator (`NSURELY_DB_MIGRATOR_USER`, used by the migrate job only)
 
 ```sql
-GRANT ALL PRIVILEGES ON nsure.* TO 'nsure_migrator'@'%';   -- includes TRIGGER on the schema
+GRANT ALL PRIVILEGES ON nsurely.* TO 'nsurely_migrator'@'%';   -- includes TRIGGER on the schema
 ```
 
 The server also needs **one** of the following:
@@ -39,12 +39,12 @@ The server also needs **one** of the following:
 - `SET PERSIST log_bin_trust_function_creators = 1;` (a DBA sets this once), or
 - a DBA runs the migrate job with an account that holds `SUPER`.
 
-### Runtime (`NSURE_DB_USER`)
+### Runtime (`NSURELY_DB_USER`)
 
 The runtime account gets data access only: no `TRIGGER`, no `SUPER`, no DDL.
 
 ```sql
-GRANT SELECT, INSERT, UPDATE, DELETE ON nsure.* TO 'nsure_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE ON nsurely.* TO 'nsurely_app'@'%';
 ```
 
 ## Fixing a database where the guard is missing
@@ -56,6 +56,6 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON nsure.* TO 'nsure_app'@'%';
 ## Tests
 
 - `ConsentEvidenceGuardTest`: the H2 behaviour. Runs in the normal build.
-- `ConsentEvidenceGuardMySqlTest`: real MySQL 8 with binary logging on. Runs in CI job `mysql-migration`, or locally when `NSURE_IT_MYSQL_URL` and the admin credentials are set. It covers two cases:
+- `ConsentEvidenceGuardMySqlTest`: real MySQL 8 with binary logging on. Runs in CI job `mysql-migration`, or locally when `NSURELY_IT_MYSQL_URL` and the admin credentials are set. It covers two cases:
   - a migrator without the privilege fails the migration at changeset 269, and the guard refuses to start;
   - a valid setup rejects consent `UPDATE` and `DELETE` with SQLSTATE `45000`.

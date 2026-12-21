@@ -4,12 +4,12 @@ spring:
   main:
     web-application-type: none
   datasource:
-    username: ${NSURE_DB_MIGRATOR_USER:${NSURE_DB_USER:nsure}}
-    password: ${NSURE_DB_MIGRATOR_PASSWORD:${NSURE_DB_PASSWORD:nsure}}
+    username: ${NSURELY_DB_MIGRATOR_USER:${NSURELY_DB_USER:nsurely}}
+    password: ${NSURELY_DB_MIGRATOR_PASSWORD:${NSURELY_DB_PASSWORD:nsurely}}
   liquibase:
     enabled: true
 
-nsure:
+nsurely:
   insurer:
     bind-on-first-start: true
   integration:

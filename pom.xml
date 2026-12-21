@@ -11,11 +11,11 @@
         <relativePath/>
     </parent>
 
-    <groupId>com.nsure</groupId>
-    <artifactId>nsure-be</artifactId>
+    <groupId>com.nsurely</groupId>
+    <artifactId>nsurely-be</artifactId>
     <version>0.0.1-SNAPSHOT</version>
-    <name>nsure-be</name>
-    <description>Nsure backend with RBAC, command auditing, and portfolio</description>
+    <name>nsurely-be</name>
+    <description>nsurely backend with RBAC, command auditing, and portfolio</description>
 
     <properties>
         <java.version>21</java.version>

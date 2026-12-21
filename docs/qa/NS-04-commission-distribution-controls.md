@@ -1,6 +1,6 @@
-# Nsure 04: commission rules, broker eligibility and finance payment controls
+# nsurely 04: commission rules, broker eligibility and finance payment controls
 
-This covers findings NS-01, NS-12, NS-21 and NS-22 from `Nsure_UI_Test_Report_2026-12-07`. It is sequence 04 of 10.
+This covers findings NS-01, NS-12, NS-21 and NS-22 from `nsurely_UI_Test_Report_2026-12-07`. It is sequence 04 of 10.
 It uses the draft identity of product configurations (`record_ref`, SCRUM-6) and the maker-checker pattern from
 SCRUM-7. Commission accrual integration is verified again with SCRUM-12. It is demo/QA scope only, with no production
 changes. Every control is enforced on the server; the frontend only offers what the signed-in person may do.
@@ -11,9 +11,9 @@ default on, that restores the old behaviour so the finding can be reproduced on 
 
 | Setting | Env | Off reproduces |
 | --- | --- | --- |
-| `nsure.distribution.rule-approval` | `NSURE_DISTRIBUTION_RULE_APPROVAL` | NS-12 (rules apply at once, back-dating allowed) |
-| `nsure.distribution.channel-eligibility` | `NSURE_DISTRIBUTION_CHANNEL_ELIGIBILITY` | NS-21 (direct-only product assigned to a broker) |
-| `nsure.distribution.payment-segregation` | `NSURE_DISTRIBUTION_PAYMENT_SEGREGATION` | NS-22 (no payment reference, issuer may pay) |
+| `nsurely.distribution.rule-approval` | `NSURELY_DISTRIBUTION_RULE_APPROVAL` | NS-12 (rules apply at once, back-dating allowed) |
+| `nsurely.distribution.channel-eligibility` | `NSURELY_DISTRIBUTION_CHANNEL_ELIGIBILITY` | NS-21 (direct-only product assigned to a broker) |
+| `nsurely.distribution.payment-segregation` | `NSURELY_DISTRIBUTION_PAYMENT_SEGREGATION` | NS-22 (no payment reference, issuer may pay) |
 
 ## NS-01: a broker product cannot be released, and its rule cannot be added first
 
@@ -53,7 +53,7 @@ product, type and date. The QA "Direct Shield Broker 15% / 5% from 2026-01-01" e
 - One pending proposal per product and type (409). A live rule for the same product, type and date is a 409.
 - Rules are never edited. A newer rule takes over from its date and the previous one gets an `effective_to`, so
   historical statements keep the rate that applied. `version_no`, reason, proposer, approver and times are kept.
-- The only job is `activateDue` (`nsure.distribution.rule-activation-cron`, 00:15 daily). It activates rules that are
+- The only job is `activateDue` (`nsurely.distribution.rule-activation-cron`, 00:15 daily). It activates rules that are
   already approved and due, and reports pending rules past their start and approved rules whose configuration was
   withdrawn. It never approves anything.
 - Super Admin keeps `APPROVE_COMMISSION_RULE` so a demo has a second approver; the new "Commission Finance" role has it
@@ -103,7 +103,7 @@ body, and the Finance Controller user was disabled.
   `<reference>/<statement>`, and the preparer cannot release.
 - Accruals are deduplicated per receipt and intermediary (`accrual_key`, unique), so a receipt replayed under a new
   event id accrues once. Reconciliation reports duplicate accruals, unmatched reversals and paid statements without a
-  reference. The nightly reconciliation job (`nsure.distribution.reconciliation-cron`) only logs.
+  reference. The nightly reconciliation job (`nsurely.distribution.reconciliation-cron`) only logs.
 - New role "Commission Finance" (READ_DISTRIBUTION, READ_FINANCE, APPROVE_COMMISSION_STATEMENT, PAY_COMMISSION,
   APPROVE_COMMISSION_RULE). In the demo context, `finance` is enabled with it and `finance2` is added, so approval and
   payment are done by two different finance users.

@@ -1,6 +1,6 @@
-# Nsure 05: customer onboarding, KYC and portal authentication
+# nsurely 05: customer onboarding, KYC and portal authentication
 
-This covers findings NS-13, NS-14 and NS-15 from `Nsure_UI_Test_Report_2026-12-07` (tested BE b708f9f / FE 054063a).
+This covers findings NS-13, NS-14 and NS-15 from `nsurely_UI_Test_Report_2026-12-07` (tested BE b708f9f / FE 054063a).
 It is demo/QA scope only, with no production changes. Every control is enforced on the server. The frontend only
 decides what it shows and which buttons it offers.
 
@@ -12,7 +12,7 @@ decides what it shows and which buttons it offers.
 **Change**
 
 - `OneTimeCodes` now limits each account (username, or sign-up phone), trimmed and lower-cased:
-  - 10 wrong codes across all of the account's challenges (`nsure.one-time-codes.account-failures-per-15-minutes`).
+  - 10 wrong codes across all of the account's challenges (`nsurely.one-time-codes.account-failures-per-15-minutes`).
   - 20 code requests (`account-requests-per-15-minutes`).
 
   The counters live in a new table, `sec_attempt_counter`, and are changed under a row lock. That makes the count
@@ -83,8 +83,8 @@ login at once.
   log.
 - `POST /portfolio/customers/{ref}/portal-invite` sends a new invitation and revokes the old one. It is refused once
   the customer has chosen a password; from then on they use Forgot password.
-- A scheduled cleanup (`nsure.portal.invite-cleanup-cron`) closes expired invitations, removes their links, and
-  deletes closed ones after `nsure.portal.invite-retention-days`.
+- A scheduled cleanup (`nsurely.portal.invite-cleanup-cron`) closes expired invitations, removes their links, and
+  deletes closed ones after `nsurely.portal.invite-retention-days`.
 - Self sign-up is unchanged: the customer chooses their own password.
 - Only dev/demo installations also show the link on screen, because no message leaves the system there. This works
   like the published demo code.
@@ -110,18 +110,18 @@ Migration `259-onboarding-kyc-auth.yaml` adds:
 
 New settings, with their defaults:
 
-- `nsure.one-time-codes.account-failures-per-15-minutes`: 10
-- `nsure.one-time-codes.account-requests-per-15-minutes`: 20
-- `nsure.rate-limit.sign-in-per-address-per-15-minutes`: 300
-- `nsure.rate-limit.sign-in-code-per-address-per-15-minutes`: 300. This replaces
-  `nsure.rate-limit.sign-in-code-per-15-minutes`.
-- `nsure.kyc.evidence-required`: true
-- `nsure.kyc.independent-verification`: true
-- `nsure.portal.staff-set-passwords`: false
-- `nsure.portal.invite-ttl-hours`: 72
-- `nsure.portal.invite-retention-days`: 30
-- `nsure.portal.invite-cleanup-cron`: every 30 minutes
-- `nsure.portal.show-demo-invite-link`: true, and it only takes effect in dev/demo
+- `nsurely.one-time-codes.account-failures-per-15-minutes`: 10
+- `nsurely.one-time-codes.account-requests-per-15-minutes`: 20
+- `nsurely.rate-limit.sign-in-per-address-per-15-minutes`: 300
+- `nsurely.rate-limit.sign-in-code-per-address-per-15-minutes`: 300. This replaces
+  `nsurely.rate-limit.sign-in-code-per-15-minutes`.
+- `nsurely.kyc.evidence-required`: true
+- `nsurely.kyc.independent-verification`: true
+- `nsurely.portal.staff-set-passwords`: false
+- `nsurely.portal.invite-ttl-hours`: 72
+- `nsurely.portal.invite-retention-days`: 30
+- `nsurely.portal.invite-cleanup-cron`: every 30 minutes
+- `nsurely.portal.show-demo-invite-link`: true, and it only takes effect in dev/demo
 
 The shared test configuration switches the KYC and password controls back to the old behaviour for older tests, as
 it already does for other controls. `OnboardingKycAuthApiTest` switches them on.

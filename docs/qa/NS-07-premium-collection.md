@@ -1,6 +1,6 @@
-# Nsure 07: premium collection confirmation, idempotency and reconciliation
+# nsurely 07: premium collection confirmation, idempotency and reconciliation
 
-This covers findings NS-20 and NS-32 from `Nsure_UI_Test_Report_2026-12-07` (tested BE b708f9f / FE 054063a). It is
+This covers findings NS-20 and NS-32 from `nsurely_UI_Test_Report_2026-12-07` (tested BE b708f9f / FE 054063a). It is
 sequence 07 of 10 and is in demo/QA scope only, with no production changes. The server enforces every rule. The
 screens show what will be collected and send what the person confirmed, with one Idempotency-Key per confirmation.
 Jobs never bypass authorization, and nothing is approved automatically.
@@ -16,7 +16,7 @@ following period: two receipts, two ledger entries and two `PremiumReceived` com
 - The screen defaulted the method to the first in its list, Orange Money, even for a debit-order policy.
 - Nothing limited how far ahead a premium could be recorded.
 
-**Change (backend, `sau-deep/nsure-be`)**
+**Change (backend, `sau-deep/nsurely-be`)**
 
 - **The confirmation is required.** Staff send `amount`, `method` and `reference`, plus the `periodStart` they were
   shown. `GET /portfolio/policies/{ref}/payment-quote` returns what confirming now would collect:
@@ -60,7 +60,7 @@ following period: two receipts, two ledger entries and two `PremiumReceived` com
   - Approving collects nothing. The confirmed payment that names the exception uses it, once (`USED`).
   - `GET /portfolio/payment-exceptions?status=` lists the queue. Requests and decisions are in the workflow log.
 - **Reconciliation (`PaymentSweep`, reused).**
-  - It works in bounded batches (`nsure.payments.sweep.batch-size`, default 200).
+  - It works in bounded batches (`nsurely.payments.sweep.batch-size`, default 200).
   - A failed check is retried with backoff (`retry-minutes` 15, doubling), up to `max-attempts` (5). It is then
     marked a reconciliation `EXCEPTION`, and a `PAYMENT_RECONCILIATION` staff alert goes to READ_PAYMENT (finance).
   - An attempt that never reached the provider and has expired gets the same treatment.
@@ -79,7 +79,7 @@ following period: two receipts, two ledger entries and two `PremiumReceived` com
 
   Existing transactions have no key or reference and are unaffected.
 
-**Change (frontend, `TechBulls-Sais/Nsure-fe`)**
+**Change (frontend, `TechBulls-Sais/nsurely-fe`)**
 
 - The policy screen's "Record a premium" loads the quote. It shows the amount and period and the mandate, and asks
   for a method (no default unless the policy has a mandate, then the mandate's method) and a reference.

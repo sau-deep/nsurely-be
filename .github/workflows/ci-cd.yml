@@ -1,6 +1,4 @@
-# Pull requests into main: build and run the test suite.
-# Merge (push) to main: the same checks, then deploy the JAR to the Nsure server.
-# Server side: Server/deploy in the Nsure workspace (deploy user, /usr/local/bin/nsure-deploy-be).
+# Build and test nsurely on main and pull requests.
 name: CI/CD
 
 on:
@@ -37,8 +35,8 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
         with:
-          name: nsure-be-jar
-          path: target/nsure-be-*.jar
+          name: nsurely-be-jar
+          path: target/nsurely-be-*.jar
           if-no-files-found: error
           retention-days: 7
 
@@ -69,81 +67,8 @@ jobs:
 
       - name: Consent evidence guard on MySQL 8 with binary logging
         env:
-          NSURE_IT_MYSQL_URL: jdbc:mysql://127.0.0.1:3306/
-          NSURE_IT_MYSQL_ADMIN_USER: root
-          NSURE_IT_MYSQL_ADMIN_PASSWORD: root
+          NSURELY_IT_MYSQL_URL: jdbc:mysql://127.0.0.1:3306/
+          NSURELY_IT_MYSQL_ADMIN_USER: root
+          NSURELY_IT_MYSQL_ADMIN_PASSWORD: root
         run: mvn -B test -Dtest='ConsentEvidenceGuard*Test' -Dsurefire.failIfNoSpecifiedTests=false
 
-  deploy:
-    name: Deploy this service
-    needs: [build, mysql-migration]
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    environment:
-      name: production
-      url: https://129.151.189.55/
-    concurrency:
-      group: deploy-nsure-be
-      cancel-in-progress: false
-    env:
-      DEPLOY_USER: deploy
-      # Host and host key are not sensitive, so they may be Actions secrets or Actions variables.
-      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST || vars.DEPLOY_HOST }}
-      DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS || vars.DEPLOY_KNOWN_HOSTS }}
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: nsure-be-jar
-          path: artifact
-
-      # Logs where each value was found, never the value itself (GitHub masks secrets as *** anyway).
-      - name: Check deploy settings
-        env:
-          HOST_SECRET: ${{ secrets.DEPLOY_HOST != '' }}
-          HOST_VAR: ${{ vars.DEPLOY_HOST != '' }}
-          KNOWN_SECRET: ${{ secrets.DEPLOY_KNOWN_HOSTS != '' }}
-          KNOWN_VAR: ${{ vars.DEPLOY_KNOWN_HOSTS != '' }}
-          KEY_SECRET: ${{ secrets.DEPLOY_SSH_KEY != '' }}
-          KEY_VAR: ${{ vars.DEPLOY_SSH_KEY != '' }}
-        run: |
-          missing=0
-          report() { # name, found-as-secret, found-as-variable, must-be-secret
-            if [ "$2" = true ]; then
-              echo "$1: set (secret)"
-            elif [ "$3" = true ] && [ "$4" = yes ]; then
-              echo "::error::$1 is saved as a variable, which is shown in plain text. Delete it and add it under Secrets instead."
-              missing=1
-            elif [ "$3" = true ]; then
-              echo "$1: set (variable)"
-            else
-              echo "::error::$1 is not set as a repository, organisation or 'production' environment secret (Settings > Secrets and variables > Actions > Secrets)"
-              missing=1
-            fi
-          }
-          report DEPLOY_HOST "$HOST_SECRET" "$HOST_VAR" no
-          report DEPLOY_KNOWN_HOSTS "$KNOWN_SECRET" "$KNOWN_VAR" no
-          report DEPLOY_SSH_KEY "$KEY_SECRET" "$KEY_VAR" yes
-          [ "$missing" = 0 ]
-
-      - name: Configure SSH
-        env:
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-        run: |
-          install -d -m 700 ~/.ssh
-          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
-
-      - name: Upload JAR
-        run: |
-          jar="$(ls artifact/nsure-be-*.jar | grep -v -- '-plain' | head -1)"
-          scp -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes "$jar" \
-            "$DEPLOY_USER@$DEPLOY_HOST:incoming/nsure-be.jar"
-
-      - name: Install and restart backend
-        run: |
-          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes \
-            "$DEPLOY_USER@$DEPLOY_HOST" sudo -n /usr/local/bin/nsure-deploy-be
-
-      - name: Check the live site
-        run: curl -fsS "https://$DEPLOY_HOST/api/actuator/health"

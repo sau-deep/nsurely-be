@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-// NS-NFR-002 / NS-NFR-004: load and soak test for the Nsure API, with no dependencies beyond Node 18+.
+// NS-NFR-002 / NS-NFR-004: load and soak test for the nsurely API, with no dependencies beyond Node 18+.
 //
 //   node ops/perf/load-test.mjs --base http://localhost:8091 --user admin --password password \
 //        --users 25 --duration 120 --p95 3000

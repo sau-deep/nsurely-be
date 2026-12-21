@@ -1,4 +1,4 @@
-# Nsure Life — Release Rollback Runbook and Rehearsal (NS-REL-001)
+# nsurely — Release Rollback Runbook and Rehearsal (NS-REL-001)
 
 A release is one manifest of **code + database + configuration**: the backend image tag, the frontend build, the
 Liquibase changeset id the database reaches, and the product configuration packages (each HMAC-signed, NS-ARC-004).
@@ -14,11 +14,11 @@ is the shape of the manifest a release is approved against.
 ## Roll back
 
 1. **Freeze** writes: switch the frontend to the maintenance page; stop the outbox dispatcher
-   (`nsure.integration.dispatch-delay-ms` very high) so no partner sees half a release.
+   (`nsurely.integration.dispatch-delay-ms` very high) so no partner sees half a release.
 2. **Database**: Liquibase changesets in this repository are additive (new tables/columns, seeded rows). Where a
    release only added, the previous build runs on the new schema — no database rollback. Where a changeset changed or
    removed data, restore the pre-release backup taken in step 0 of the release checklist with
-   `ops/recovery/nsure-restore.sh <backup>` (RPO 15 min, RTO 2 h; see `ops/recovery/RECOVERY_RUNBOOK.md`).
+   `ops/recovery/nsurely-restore.sh <backup>` (RPO 15 min, RTO 2 h; see `ops/recovery/RECOVERY_RUNBOOK.md`).
 3. **Code**: redeploy the previous backend image and frontend build named in the previous release manifest.
 4. **Configuration**: product configurations activated by the release are rolled back with
    `POST /portfolio/product-configs/{ref}/rollback` (maker-checker), which restores the previous approved version.

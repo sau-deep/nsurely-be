@@ -3,7 +3,7 @@ spring:
   profiles:
     default: dev
   datasource:
-    url: jdbc:h2:mem:nsure-test
+    url: jdbc:h2:mem:nsurely-test
     driver-class-name: org.h2.Driver
     username: sa
     password:
@@ -15,7 +15,7 @@ spring:
         jdbc:
           time_zone: UTC
         auto_quote_keyword: true
-nsure:
+nsurely:
   # NS-NFR-010 general budgets are off in tests (RateLimitBudgetTest switches them on); sign-in limits stay on.
   rate-limit:
     requests-per-minute: 0
@@ -26,14 +26,14 @@ nsure:
   # NS-GL02-002: most group tests predate second-person category approval; CategoryAmendmentApprovalTest switches it on.
   group:
     category-amendment-approval: false
-    # Nsure 08 (NS-28): most group tests predate anniversary-dated renewals; RenewalEndorsementLifecycleTest
+    # nsurely 08 (NS-28): most group tests predate anniversary-dated renewals; RenewalEndorsementLifecycleTest
     # switches them on (on by default).
     renewal:
       on-anniversary: false
   # NS-IL03-005: most tests predate second-person benefit rule approval; GapClosureApiTest switches it on.
   servicing:
     benefit-rule-approval: false
-    # Nsure 08 (NS-30, NS-31): most servicing tests confirm endorsements without a stored preview and apply a cover
+    # nsurely 08 (NS-30, NS-31): most servicing tests confirm endorsements without a stored preview and apply a cover
     # increase on the underwriter's decision; RenewalEndorsementLifecycleTest switches both controls on (on by default).
     endorsement:
       preview-required: false
