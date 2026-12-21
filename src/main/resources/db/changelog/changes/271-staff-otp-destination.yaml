@@ -1,0 +1,11 @@
+databaseChangeLog:
+  - changeSet:
+      id: 271-staff-otp-destination
+      author: nsure
+      changes:
+        - addColumn:
+            tableName: app_user
+            columns:
+              - column:
+                  name: staff_otp_destination
+                  type: varchar(254)

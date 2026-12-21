@@ -608,3 +608,6 @@ databaseChangeLog:
   - include:
       file: changes/270-unreleased-plan-rate-table.yaml
       relativeToChangelogFile: true
+  - include:
+      file: changes/271-staff-otp-destination.yaml
+      relativeToChangelogFile: true

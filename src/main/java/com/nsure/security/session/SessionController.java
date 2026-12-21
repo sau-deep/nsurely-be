@@ -66,8 +66,8 @@ public class SessionController {
         }
         AppUser user = security.authenticatedUser();
         if (requiresSecondFactor(user)) {
-            // Staff accounts carry no phone or e-mail yet, so outside a demo installation this is refused.
-            OneTimeCodes.Issued issued = codes.issue(OneTimeCodes.Purpose.STAFF_SIGN_IN, user.getUsername(), null);
+            OneTimeCodes.Issued issued = codes.issue(OneTimeCodes.Purpose.STAFF_SIGN_IN, user.getUsername(),
+                    user.getStaffOtpDestination());
             evidence.recordNow(user.getUsername(), "Sign-in code requested", "User", user.getUsername(),
                     "Password accepted; one-time code valid until " + issued.expiresAt().withNano(0));
             return new ChallengeView(true, user.getUsername(), issued.challenge(), issued.expiresAt(),

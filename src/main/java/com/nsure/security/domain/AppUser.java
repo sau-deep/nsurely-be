@@ -50,6 +50,15 @@ public class AppUser extends AuditableEntity implements UserDetails {
     @Column(nullable = false, length = 255)
     private String password;
 
+    // Enrolled by the installation administrator, never taken from a sign-in request.
+    @Column(name = "staff_otp_destination", length = 254)
+    private String staffOtpDestination;
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public String getStaffOtpDestination() {
+        return staffOtpDestination;
+    }
+
     @Column(nullable = false)
     private boolean enabled = true;
 
