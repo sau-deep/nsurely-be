@@ -24,6 +24,7 @@ jobs:
     name: CodeQL (Java)
     runs-on: ubuntu-latest
     permissions:
+      actions: read          # the CodeQL action reads its own workflow run when it uploads results
       contents: read
       security-events: write
     steps:
