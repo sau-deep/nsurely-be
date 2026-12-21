@@ -3,17 +3,17 @@
 # - SBOM (NS-NFR-008): a CycloneDX software bill of materials of the backend, kept as a build artifact.
 # Dependency review is not run here: this repository's dependency graph is switched off, and that action
 # fails every pull request until an admin enables it under Settings > Advanced Security.
-# Findings appear under the repository's Security tab. Threat modelling and penetration testing are process items
+# CodeQL findings are listed in the run's summary and kept as the codeql-results artifact (SARIF); the Security
+# tab is not used because the repository is private without GitHub Code Security.
+# Threat modelling and penetration testing are process items
 # outside CI (see docs in the workspace).
 name: Security
 
 on:
   pull_request:
     branches: [main]
-    paths-ignore: ["**.md", "docs/**"]
   push:
     branches: [main]
-    paths-ignore: ["**.md", "docs/**"]
   schedule:
     - cron: "17 3 * * 1"
   workflow_dispatch:
@@ -26,6 +26,7 @@ jobs:
     name: CodeQL (Java)
     runs-on: ubuntu-latest
     permissions:
+      actions: read          # the CodeQL action reads its own workflow run
       contents: read
       security-events: write
     steps:
@@ -42,7 +43,32 @@ jobs:
           queries: security-and-quality
       - name: Build
         run: mvn -B -DskipTests package
+      # The repository is private on a personal account, where GitHub does not accept code-scanning uploads
+      # (no GitHub Code Security). So the results are kept as a SARIF artifact on the run instead.
       - uses: github/codeql-action/analyze@v4
+        with:
+          upload: never
+          output: codeql-results
+      - name: Summarise findings
+        run: |
+          count=$(jq '[.runs[].results[]] | length' codeql-results/*.sarif)
+          {
+            echo "### CodeQL (Java): $count finding(s)"
+            echo
+            echo "Download the **codeql-results** artifact for the SARIF file (opens in VS Code's SARIF Viewer)."
+            if [ "$count" -gt 0 ]; then
+              echo
+              echo "| Rule | Location |"
+              echo "| --- | --- |"
+              jq -r '.runs[].results[] | "| \(.ruleId) | \(.locations[0].physicalLocation.artifactLocation.uri):\(.locations[0].physicalLocation.region.startLine) |"' codeql-results/*.sarif | head -50
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: codeql-results
+          path: codeql-results/
+          if-no-files-found: error
+          retention-days: 90
 
   sbom:
     name: SBOM

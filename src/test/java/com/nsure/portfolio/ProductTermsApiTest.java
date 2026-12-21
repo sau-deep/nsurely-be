@@ -27,7 +27,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * business only.
  */
 @SuppressWarnings("unchecked")
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-product-terms;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-product-terms")
 @AutoConfigureMockMvc
 class ProductTermsApiTest {
 

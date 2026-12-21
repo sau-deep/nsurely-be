@@ -15,7 +15,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** NS-SH06-006: a bank confirmation is recorded only against a commission payment batch that exists. */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-bank-confirmation;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-bank-confirmation")
 @AutoConfigureMockMvc
 class BankConfirmationApiTest {
 
@@ -23,6 +23,12 @@ class BankConfirmationApiTest {
     MockMvc mockMvc;
     @Autowired
     JdbcTemplate jdbc;
+
+    @org.junit.jupiter.api.BeforeEach
+    void users() {
+        // NS-22: paying commission (and recording its bank confirmation) belongs to finance, not the top role.
+        com.nsure.support.ModuleTestUsers.provision(jdbc);
+    }
 
     @Test
     void aConfirmationForAnUnknownBatchIsRefusedAndOneForARealBatchIsKept() throws Exception {
@@ -39,7 +45,7 @@ class BankConfirmationApiTest {
     }
 
     private org.springframework.test.web.servlet.RequestBuilder confirm(String batch, String bankRef) {
-        return post("/distribution/bank-confirmations").with(signedIn("admin", "password"))
+        return post("/distribution/bank-confirmations").with(signedIn("finance", "password"))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"batchRef\":\"" + batch + "\",\"bankReference\":\"" + bankRef + "\",\"amount\":\"100\","
                         + "\"valueDate\":\"2026-12-04\"}");

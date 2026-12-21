@@ -26,7 +26,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * expires, and only while they may still open the document; a document past retention and not on hold is disposed of
  * only once a second person approves, and is then gone from storage, search and links.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-document-links;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-document-links")
 @AutoConfigureMockMvc
 class DocumentLinksAndDisposalApiTest {
 

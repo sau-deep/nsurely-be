@@ -43,7 +43,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * for Whole of Life or Term Life that is in force today.
  */
 @SuppressWarnings("unchecked")
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-reinsurance;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-reinsurance")
 @AutoConfigureMockMvc
 class ReinsuranceApiTest {
 

@@ -2207,7 +2207,10 @@ public class ServicingService {
                     + policy.getRef() + " on " + on + "."};
         }
         BigDecimal rate = em.createQuery("select r.renewalRatePercent from CommissionRule r where r.product = :p"
-                        + " and r.intermediaryType = :t and r.effectiveFrom <= :on order by r.effectiveFrom desc",
+                        + " and r.intermediaryType = :t and r.effectiveFrom <= :on"
+                        // NS-12: only an approved rule in force counts; a pending or draft rule never moves commission.
+                        + " and (r.status = 'ACTIVE' or (r.status = 'APPROVED' and r.awaitingRelease = false))"
+                        + " order by r.effectiveFrom desc",
                         BigDecimal.class)
                 .setParameter("p", policy.getProduct()).setParameter("t", intermediary.getType())
                 .setParameter("on", on).setMaxResults(1).getResultStream().findFirst().orElse(null);

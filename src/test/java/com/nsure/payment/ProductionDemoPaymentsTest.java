@@ -33,7 +33,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * every method settles through the mock or the hosted-checkout simulator, exactly as in development.
  */
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:nsure-payment-prod-demo;DB_CLOSE_DELAY=-1",
+        "spring.datasource.url=jdbc:h2:mem:nsure-payment-prod-demo",
         DB_USER, DB_PASSWORD, MIGRATE, INSURER_CODE, INSURER_ENVIRONMENT, INSURER_NAME, BIND_IDENTITY,
         PUBLIC_BASE_URL, UI_BASE_URL, EXPOSE_OTP,
         "nsure.payments.demo=true"})

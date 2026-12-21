@@ -32,7 +32,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * manifest, and on activation is what quoting sells — within its configured ages — until it is withdrawn. Packages
  * export signed and an import with a missing dependency is refused before anything is created.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-product-release;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-product-release")
 @AutoConfigureMockMvc
 class ProductReleaseApiTest {
 

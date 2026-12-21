@@ -23,7 +23,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * underwriter approved, an approved group wording version, the inception conditions and free-cover rules within the
  * accepted terms; the set-up terms are recorded on the scheme.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-group-setup;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-group-setup")
 @AutoConfigureMockMvc
 class SchemeSetupApiTest {
 

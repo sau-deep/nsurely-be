@@ -22,7 +22,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * by no role, the administrator included; they come only through a grant from someone else, for at most 8 hours, with
  * a reason, raising an alert to auditors, and reviewed afterwards by a third person.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-emergency-access;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-emergency-access")
 @AutoConfigureMockMvc
 class EmergencyAccessApiTest {
 

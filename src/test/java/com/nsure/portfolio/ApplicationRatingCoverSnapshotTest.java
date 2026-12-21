@@ -31,7 +31,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * NS-17, NS-18, NS-19). Each test reproduces the finding as reported, then checks the server now refuses or
  * corrects it.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-ns06;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-ns06")
 @AutoConfigureMockMvc
 class ApplicationRatingCoverSnapshotTest {
 

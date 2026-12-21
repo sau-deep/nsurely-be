@@ -35,7 +35,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * NS-30, NS-31), with the controls on as they are by default.
  */
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:nsure-renewal-endorsement;DB_CLOSE_DELAY=-1",
+        "spring.datasource.url=jdbc:h2:mem:nsure-renewal-endorsement",
         "nsure.servicing.endorsement.preview-required=true",
         "nsure.servicing.endorsement.independent-approval=true",
         "nsure.group.renewal.on-anniversary=true",

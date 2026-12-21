@@ -15,7 +15,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** Customer self sign-up in a dev installation, where the demo code stands in for an SMS. */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-signup;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-signup")
 @AutoConfigureMockMvc
 class CustomerSignupApiTest {
 

@@ -26,7 +26,9 @@ public final class RateTableViews {
             BigDecimal fromPremium,
             // NS-09: the table's currency and the status of its newest version (a new table may have only a draft).
             String currency,
-            String latestStatus
+            String latestStatus,
+            // SCRUM-48: the unreleased configuration whose plan the table prices (null once the plan is on sale).
+            String unreleasedConfiguration
     ) {
     }
 
@@ -46,7 +48,9 @@ public final class RateTableViews {
             // NS-09: declared when the table was created.
             String currency,
             BigDecimal coverBasis,
-            String createdBy
+            String createdBy,
+            // SCRUM-48: the unreleased configuration whose plan the table prices (null once the plan is on sale).
+            String unreleasedConfiguration
     ) {
     }
 
@@ -102,9 +106,17 @@ public final class RateTableViews {
     /**
      * NS-09: a new table for an existing product plan with its first draft, given as rows or as the canonical CSV.
      * currency defaults to the installation's; coverBasis is the main insured cover the rates are priced for.
+     * SCRUM-48: configuration names the unreleased product configuration (e.g. CFG-004) whose plan the table prices,
+     * when that plan is not on sale yet; without it the plan must exist, or be the plan of exactly one such
+     * configuration.
      */
     public record Create(String product, String plan, String currency, BigDecimal coverBasis, List<RowInput> rows,
-            String csv) {
+            String csv, String configuration) {
+
+        public Create(String product, String plan, String currency, BigDecimal coverBasis, List<RowInput> rows,
+                String csv) {
+            this(product, plan, currency, coverBasis, rows, csv, null);
+        }
     }
 
     /** One version's rates, pivoted: age bands down, life types across. */

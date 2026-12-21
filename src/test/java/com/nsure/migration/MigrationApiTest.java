@@ -20,7 +20,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * NS-MIG-001 / NS-DAT-001: a staged legacy load validates rows, rehearses what would load, is committed by a second
  * person, records the legacy cross-reference, reconciles, and a re-run loads nothing twice.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-migration;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-migration")
 @AutoConfigureMockMvc
 class MigrationApiTest {
 

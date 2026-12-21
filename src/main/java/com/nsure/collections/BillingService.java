@@ -194,6 +194,40 @@ public class BillingService {
                 .orElseThrow(() -> new com.nsure.common.exception.NotFoundException("Allocation " + ref + " not found"));
     }
 
+    /**
+     * The policy's paid-to date (NS-33): the one calculation that the policy account, the premium confirmation and the
+     * claim's event-cover view all show, so the same policy never has two paid-to dates.
+     */
+    @Transactional(readOnly = true)
+    public LocalDate paidTo(InsurancePolicy policy) {
+        return paidTo(policy, em.createQuery("select i from Instalment i where i.policyRef = :ref"
+                + " order by i.periodStart", Instalment.class).setParameter("ref", policy.getRef()).getResultList());
+    }
+
+    /**
+     * Paid to = the end of the last paid instalment in the unbroken run of settled instalments from the first one; a
+     * waived instalment (no cover, not owed) neither breaks the run nor moves the date. None for a policy still
+     * awaiting its first premium, or with instalments of which none is paid. A policy with no instalments at all
+     * (written before the premium ledger) is paid to the day before its next premium due date.
+     */
+    static LocalDate paidTo(InsurancePolicy policy, List<Instalment> byPeriodStart) {
+        if (com.nsure.portfolio.PolicyWorkflow.PENDING_PAYMENT.equals(policy.getStatus())) {
+            return null;
+        }
+        if (byPeriodStart.isEmpty()) {
+            return policy.getNextPremiumDue() == null ? null : policy.getNextPremiumDue().minusDays(1);
+        }
+        LocalDate paidTo = null;
+        for (Instalment i : byPeriodStart) {
+            if (Instalment.PAID.equals(i.getStatus())) {
+                paidTo = i.getPeriodEnd();
+            } else if (!Instalment.WAIVED.equals(i.getStatus())) {
+                break;
+            }
+        }
+        return paidTo;
+    }
+
     /** The start of the earliest instalment still owed, or null when every issued instalment is settled or waived. */
     public LocalDate firstUnsettledStart(String policyRef) {
         return em.createQuery("select min(i.periodStart) from Instalment i where i.policyRef = :ref"
@@ -263,8 +297,7 @@ public class BillingService {
         List<Instalment> instalments = em.createQuery("select i from Instalment i where i.policyRef = :ref"
                 + " order by i.periodStart", Instalment.class).setParameter("ref", policy.getRef()).getResultList();
         LocalDate today = com.nsure.common.BusinessTime.today();
-        LocalDate paidTo = null;
-        boolean contiguous = true;
+        LocalDate paidTo = paidTo(policy, instalments);
         BigDecimal arrears = BigDecimal.ZERO;
         int overdue = 0;
         List<CollectionsViews.InstalmentView> views = new ArrayList<>();
@@ -272,11 +305,6 @@ public class BillingService {
             BigDecimal adjustments = adjustments(i);
             BigDecimal allocated = allocated(i);
             BigDecimal outstanding = i.getBilledAmount().add(adjustments).subtract(allocated);
-            if (contiguous && Instalment.PAID.equals(i.getStatus())) {
-                paidTo = i.getPeriodEnd();
-            } else if (!Instalment.WAIVED.equals(i.getStatus())) {
-                contiguous = false;
-            }
             if (outstanding.signum() > 0 && i.getDueDate().isBefore(today)) {
                 arrears = arrears.add(outstanding);
                 overdue++;

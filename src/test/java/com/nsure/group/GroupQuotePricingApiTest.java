@@ -23,7 +23,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * follows the stated basis with rates from approved rate table versions (or a negotiated rate recorded as such), and
  * every version keeps the terms it was offered on.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-group-pricing;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-group-pricing")
 @AutoConfigureMockMvc
 class GroupQuotePricingApiTest {
 

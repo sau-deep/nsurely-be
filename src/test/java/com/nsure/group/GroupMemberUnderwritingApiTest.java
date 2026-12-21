@@ -31,7 +31,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * authority, the member's acceptance of modified terms and its expiry, the deferred-cover path, partial cover only
  * where the scheme allows it, category transfers and aggregate exposure.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-group-uw;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-group-uw")
 @AutoConfigureMockMvc
 class GroupMemberUnderwritingApiTest {
 

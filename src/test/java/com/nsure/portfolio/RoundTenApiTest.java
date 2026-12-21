@@ -17,7 +17,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /** NS-UX-001: a customer can save an application and send it later. A saved application is not cover. */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-round-ten;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-round-ten")
 @AutoConfigureMockMvc
 class RoundTenApiTest {
 

@@ -34,7 +34,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * (NS-GL05-003), short-payment and unallocated-money exceptions (AT-GL05-02), and arrears through the grace period to
  * an escalated, then approved lapse that keeps cover to the paid-to date (NS-GL05-004).
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-group-account;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-group-account")
 @AutoConfigureMockMvc
 class GroupSponsorAccountApiTest {
 

@@ -27,7 +27,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * Spec §10: a long-running command runs in the background with a status resource only its requester (or a holder
  * of its read permission) can see.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-idempotency;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-idempotency")
 @AutoConfigureMockMvc
 class IdempotencyAndOperationsApiTest {
 

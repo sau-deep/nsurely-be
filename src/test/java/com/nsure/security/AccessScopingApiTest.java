@@ -28,7 +28,7 @@ import org.springframework.test.web.servlet.MockMvc;
  * masked (spec 04 operations); a customer recovers a forgotten password with a code to the registered mobile, which
  * ends the old sessions, and the answer never says whether an account exists (NS-SH11-001).
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-access-scoping;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-access-scoping")
 @AutoConfigureMockMvc
 class AccessScopingApiTest {
 

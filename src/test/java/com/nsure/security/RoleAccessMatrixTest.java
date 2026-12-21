@@ -21,7 +21,7 @@ import org.springframework.test.web.servlet.MockMvc;
  * Every seeded role, signed in over HTTP, against the screens the spec gives it (spec 04 §4 and §5.1). A role either
  * reaches an endpoint (2xx) or is refused with 403; nothing in between. The super admin reaches every screen through explicit grants.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-role-access;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-role-access")
 @AutoConfigureMockMvc
 class RoleAccessMatrixTest {
 

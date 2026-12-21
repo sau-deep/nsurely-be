@@ -21,7 +21,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** Individual application capture (NS-IL01-002/003, AT-IL01-02). */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-application-capture;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-application-capture")
 @AutoConfigureMockMvc
 class ApplicationCaptureApiTest {
 

@@ -35,7 +35,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * cover above the free-cover limit pending underwriting (AT-GL03-01), pro-rated invoices (AT-GL05-01) and short
  * sponsor payments leaving an explicit outstanding balance (AT-GL05-02).
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-group;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-group")
 @AutoConfigureMockMvc
 class GroupAdministrationApiTest {
 

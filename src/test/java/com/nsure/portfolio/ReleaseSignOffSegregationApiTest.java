@@ -29,7 +29,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * or a return to draft voids the sign-offs, and which functions sign off is itself a maker-checker setting.
  */
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:nsure-release-signoffs;DB_CLOSE_DELAY=-1",
+        "spring.datasource.url=jdbc:h2:mem:nsure-release-signoffs",
         "nsure.product.release-signoffs=true"})
 @AutoConfigureMockMvc
 class ReleaseSignOffSegregationApiTest {

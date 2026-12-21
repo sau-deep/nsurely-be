@@ -144,6 +144,16 @@ public class ProductConfiguration {
         return id;
     }
 
+    /** The catalogue product the configuration releases onto: its catalogue product, else a new one of its name. */
+    public String targetProductName() {
+        return catalogueProduct == null ? name : catalogueProduct;
+    }
+
+    /** The plan the configuration releases (Standard when it names none). */
+    public String targetPlanName() {
+        return planName == null ? "Standard" : planName;
+    }
+
     public String getRef() {
         return ref;
     }

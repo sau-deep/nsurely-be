@@ -3,11 +3,11 @@ package com.nsure.rating;
 import com.nsure.common.exception.ConflictException;
 import com.nsure.common.exception.NotFoundException;
 import com.nsure.portfolio.CoverTier;
+import com.nsure.portfolio.ProductConfiguration;
 import com.nsure.reference.RelationshipType;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.text.NumberFormat;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -82,11 +82,16 @@ public class RateTableService {
         List<String> rules = em.createQuery("select c.rules from ProductConfiguration c where c.publishedTierId = :id"
                         + " and c.status = :active order by c.id desc", String.class)
                 .setParameter("id", tier.getId()).setParameter("active", "Active").setMaxResults(1).getResultList();
-        if (rules.isEmpty() || rules.get(0) == null || rules.get(0).isBlank()) {
+        return rules.isEmpty() ? null : ageBasisRule(rules.get(0));
+    }
+
+    /** The ageBasis rule of a configuration's rules (JSON), if it states a known one. */
+    private static String ageBasisRule(String rules) {
+        if (rules == null || rules.isBlank()) {
             return null;
         }
         try {
-            String basis = JSON.readTree(rules.get(0)).path("ageBasis").asText("").trim().toUpperCase(Locale.ROOT);
+            String basis = JSON.readTree(rules).path("ageBasis").asText("").trim().toUpperCase(Locale.ROOT);
             return AGE_BASES.contains(basis) ? basis : null;
         } catch (com.fasterxml.jackson.core.JsonProcessingException unreadable) {
             return null;
@@ -110,17 +115,100 @@ public class RateTableService {
             Optional<RateTableVersion> current = currentVersion(table);
             List<RateTableItem> items = current.map(this::items).orElse(List.of());
             rows.add(new RateTableViews.Summary(
-                    table.getRef(), table.getTitle(), table.getProduct().getName(),
-                    blank(table.getProduct().getProductType()), table.getTier().getName(),
-                    table.getTier().getCoverAmount(), blank(table.getProduct().getCoverUnit()), table.isActive(),
+                    table.getRef(), table.getTitle(), table.getProductName(), productType(table), table.getPlanName(),
+                    planCover(table), coverUnit(table), table.isActive(),
                     current.map(v -> "v" + v.getVersionNo()).orElse(""),
                     current.map(v -> v.getValidFrom().toString()).orElse(""),
                     items.size(),
                     items.stream().map(i -> i.getLifeType().getRelationshipName()).distinct().toList(),
                     fromPrice(items), table.getCurrency(),
-                    versions(table).stream().findFirst().map(RateTableVersion::getStatus).orElse("")));
+                    versions(table).stream().findFirst().map(RateTableVersion::getStatus).orElse(""),
+                    unreleasedConfiguration(table)));
         }
         return rows;
+    }
+
+    // ── SCRUM-48: a table for a plan that is not released yet ────────────────────────────────────
+
+    /** The configuration whose unreleased plan the table prices, e.g. CFG-004; null once the plan is on sale. */
+    private static String unreleasedConfiguration(RateTable table) {
+        return table.isUnreleasedPlan() ? table.getDraftConfiguration().getRef() : null;
+    }
+
+    private static String productType(RateTable table) {
+        return table.isUnreleasedPlan() ? "" : blank(table.getProduct().getProductType());
+    }
+
+    /** The plan's cover: as on sale, or as the unreleased configuration will release it. */
+    private static int planCover(RateTable table) {
+        return table.isUnreleasedPlan() ? table.getDraftConfiguration().getCoverAmount() : table.getTier().getCoverAmount();
+    }
+
+    private static String coverUnit(RateTable table) {
+        return table.isUnreleasedPlan() ? "" : blank(table.getProduct().getCoverUnit());
+    }
+
+    /** The plan's flat premium: as on sale, or as the unreleased configuration will release it. */
+    private static int flatPremium(RateTable table) {
+        return table.isUnreleasedPlan() ? table.getDraftConfiguration().getPremiumAmount() : table.getTier().getPremium();
+    }
+
+    /**
+     * The table's life assured rules (R-7). An unreleased plan has none yet: its release will give it a main insured
+     * rule with the configuration's entry ages, so those are the rules its rates are checked against now.
+     */
+    List<LifeAssuredRule> rules(RateTable table) {
+        if (!table.isUnreleasedPlan()) {
+            return rules(table.getTier());
+        }
+        ProductConfiguration config = table.getDraftConfiguration();
+        return em.createQuery("select r from RelationshipType r where r.selfRelationship = true", RelationshipType.class)
+                .setMaxResults(1).getResultStream()
+                .map(self -> new LifeAssuredRule(null, self, config.getMinAge(), config.getMaxAge(), 1, 1))
+                .toList();
+    }
+
+    /**
+     * The age basis the table's bands are read on: as for its plan on sale, or for an unreleased plan its
+     * configuration's ageBasis rule, else the product's approved rating basis, else LAST_BIRTHDAY.
+     */
+    String ageBasis(RateTable table, LocalDate day) {
+        if (!table.isUnreleasedPlan()) {
+            return ageBasis(table.getTier(), day);
+        }
+        String configured = ageBasisRule(table.getDraftConfiguration().getRules());
+        if (configured != null) {
+            return configured;
+        }
+        return ratingBasis.basisFor(table.getProductName(), day).map(RatingBasisService.Basis::ageBasis)
+                .filter(AGE_BASES::contains).orElse("LAST_BIRTHDAY");
+    }
+
+    /**
+     * Prices against one version of {@code table} by its label, as {@link #priceAtVersion(CoverTier, List, LocalDate,
+     * String)} does for a plan on sale. SCRUM-48: a release's golden cases are priced this way before the plan exists.
+     */
+    @Transactional(readOnly = true)
+    public Optional<PolicyPrice> priceAtVersion(RateTable table, List<LifeToPrice> lives, LocalDate onDate,
+            String versionLabel) {
+        if (!table.isUnreleasedPlan()) {
+            return priceAtVersion(table.getTier(), lives, onDate, versionLabel);
+        }
+        Optional<RateTableVersion> version = versions(table).stream()
+                .filter(v -> v.getLabel().equals(versionLabel)).findFirst();
+        if (version.isEmpty()) {
+            return Optional.empty();
+        }
+        LocalDate today = onDate == null ? com.nsure.common.BusinessTime.today() : onDate;
+        return priceWith(table.getPlanName(), table.getProductName(), rules(table), ageBasis(table, today), lives, today,
+                version);
+    }
+
+    /** SCRUM-48: the tables created for an unreleased plan that no release has bound to a plan yet. */
+    @Transactional(readOnly = true)
+    public List<RateTable> unreleasedPlanTables() {
+        return em.createQuery("select t from RateTable t join fetch t.draftConfiguration where t.tier is null"
+                + " order by t.ref", RateTable.class).getResultList();
     }
 
     @Transactional(readOnly = true)
@@ -158,7 +246,7 @@ public class RateTableService {
             throw new ConflictException(table.getTitle() + " changed to v" + base.getVersionNo()
                     + " while you were editing v" + body.baseVersion() + ". Reload to see the latest rates.");
         }
-        List<LifeAssuredRule> rules = rules(table.getTier());
+        List<LifeAssuredRule> rules = rules(table);
         List<Row> rows = validate(table, rules, body.rows() == null ? List.of() : body.rows());
         List<RateTableItem> live = published == null ? List.of() : items(published);
         if (draft == null && published != null && signature(live).equals(signature(rows))) {
@@ -238,15 +326,20 @@ public class RateTableService {
      */
     Optional<PolicyPrice> priceWith(CoverTier tier, List<LifeToPrice> lives, LocalDate onDate,
             Optional<RateTableVersion> version) {
-        String plan = tier.getName();
         LocalDate today = onDate == null ? com.nsure.common.BusinessTime.today() : onDate;
+        return priceWith(tier.getName(), tier.getProduct().getName(), rules(tier), ageBasis(tier, today), lives, today,
+                version);
+    }
+
+    /** Prices against one version for a plan with these life rules, its bands read on {@code basis}. */
+    private Optional<PolicyPrice> priceWith(String plan, String product, List<LifeAssuredRule> planRules, String basis,
+            List<LifeToPrice> lives, LocalDate today, Optional<RateTableVersion> version) {
         Map<String, LifeAssuredRule> rules = new LinkedHashMap<>();
-        rules(tier).forEach(rule -> rules.put(rule.getRelationship().getRelationshipName(), rule));
+        planRules.forEach(rule -> rules.put(rule.getRelationship().getRelationshipName(), rule));
         List<RateTableItem> rows = items(version.get());
-        String basis = ageBasis(tier, today);
         // D02: gender, tobacco use and occupation class multiply the main insured's band rate when the product's
         // approved rating basis prices them; other lives are priced on the band alone.
-        Optional<RatingBasisService.Basis> factors = ratingBasis.basisFor(tier.getProduct().getName(), today)
+        Optional<RatingBasisService.Basis> factors = ratingBasis.basisFor(product, today)
                 .filter(RatingBasisService.Basis::hasFactors);
         List<String> errors = new ArrayList<>();
         Map<String, Integer> counts = new LinkedHashMap<>();
@@ -395,7 +488,7 @@ public class RateTableService {
     public Map<Long, Priced> pricedTiers() {
         Map<Long, Priced> priced = new HashMap<>();
         for (RateTable table : tables()) {
-            if (!table.isActive()) {
+            if (!table.isActive() || table.isUnreleasedPlan()) {
                 continue;
             }
             currentVersion(table).ifPresent(version -> {
@@ -413,7 +506,7 @@ public class RateTableService {
     }
 
     RateTableViews.Detail detail(RateTable table, List<RateTableVersion> versions, RateTableVersion shown) {
-        List<LifeAssuredRule> rules = rules(table.getTier());
+        List<LifeAssuredRule> rules = rules(table);
         RateTableVersion current = versions.stream()
                 .filter(v -> RateTableVersion.PUBLISHED.equals(v.getStatus()))
                 .max(Comparator.comparingInt(RateTableVersion::getVersionNo)).orElse(null);
@@ -450,15 +543,14 @@ public class RateTableService {
                     earliest == null ? "" : earliest.toString(), actions.permitted(), actions.blocked()));
         }
         return new RateTableViews.Detail(
-                table.getRef(), table.getTitle(), table.getProduct().getName(),
-                blank(table.getProduct().getProductType()), table.getTier().getName(),
-                table.getTier().getCoverAmount(), blank(table.getProduct().getCoverUnit()),
-                table.getTier().getPremium(), table.isActive(),
+                table.getRef(), table.getTitle(), table.getProductName(), productType(table), table.getPlanName(),
+                planCover(table), coverUnit(table), flatPremium(table), table.isActive(),
                 rules.stream().map(rule -> new RateTableViews.LifeRule(
                         rule.getRelationship().getRelationshipName(), rule.getMinAge(), rule.getMaxAge(),
                         rule.getMaxCount())).toList(),
                 shown == null ? null : grid(shown, rules, shown == current),
-                history, table.getCurrency(), table.getCoverBasis(), blank(table.getCreatedBy()));
+                history, table.getCurrency(), table.getCoverBasis(), blank(table.getCreatedBy()),
+                unreleasedConfiguration(table));
     }
 
     private static String wallClock(java.time.LocalDateTime serverClock) {
@@ -551,10 +643,10 @@ public class RateTableService {
 
     /** Rules V3-V8 (spec 03 section 5) plus a positive cover amount. Collects every error before refusing. */
     List<Row> validate(RateTable table, List<LifeAssuredRule> rules, List<RateTableViews.RowInput> input) {
-        String plan = table.getTier().getName();
+        String plan = table.getPlanName();
         if (rules.isEmpty()) {
-            throw new IllegalArgumentException("Plan '" + plan
-                    + "' has no Life Assured Rules. Add them to the plan on the Products page first.");
+            throw new IllegalArgumentException("Plan '" + plan + "' has no Life Assured Rules. " + (table.isUnreleasedPlan()
+                    ? "No relationship type is marked as the main insured." : "Add them to the plan on the Products page first."));
         }
         if (input.isEmpty()) {
             throw new IllegalArgumentException("A rate table needs at least one rate row.");
@@ -673,13 +765,14 @@ public class RateTableService {
 
     private List<RateTable> tables() {
         return em.createQuery(
-                "select t from RateTable t join fetch t.product join fetch t.tier order by t.ref", RateTable.class)
+                "select t from RateTable t left join fetch t.product left join fetch t.tier"
+                        + " left join fetch t.draftConfiguration order by t.ref", RateTable.class)
                 .getResultList();
     }
 
     RateTable table(String ref) {
-        return em.createQuery(
-                        "select t from RateTable t join fetch t.product join fetch t.tier where t.ref = :ref", RateTable.class)
+        return em.createQuery("select t from RateTable t left join fetch t.product left join fetch t.tier"
+                        + " left join fetch t.draftConfiguration where t.ref = :ref", RateTable.class)
                 .setParameter("ref", ref)
                 .getResultStream()
                 .findFirst()
@@ -770,11 +863,9 @@ public class RateTableService {
         return value.setScale(2, RoundingMode.HALF_UP);
     }
 
+    /** Money as every other screen shows it, "BWP 1,250" (NS-34): never the bare "P" symbol. */
     private static String pula(BigDecimal value) {
-        NumberFormat format = NumberFormat.getNumberInstance(Locale.ENGLISH);
-        format.setMinimumFractionDigits(value.stripTrailingZeros().scale() > 0 ? 2 : 0);
-        format.setMaximumFractionDigits(2);
-        return "P" + format.format(value);
+        return com.nsure.common.Money.display(value);
     }
 
     private static String blank(String value) {

@@ -35,7 +35,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * flag is what was sent; a scheme invoice's member cessions add up to the scheme-level cession; the exit export does
  * not carry the secret box's data key or its encrypted secrets.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-controls-fixes;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-controls-fixes")
 @AutoConfigureMockMvc
 class ControlsExtensionsFixesApiTest {
 

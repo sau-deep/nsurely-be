@@ -29,7 +29,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * stays owed) or leaves it pending; a later bank reversal reverses the receipt and the transaction is REVERSED.
  */
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:nsure-collection-runs;DB_CLOSE_DELAY=-1",
+        "spring.datasource.url=jdbc:h2:mem:nsure-collection-runs",
         "nsure.integration.dispatch-delay-ms=3600000"})
 @AutoConfigureMockMvc
 class CollectionRunsApiTest {

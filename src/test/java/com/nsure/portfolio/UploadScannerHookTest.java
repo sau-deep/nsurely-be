@@ -27,7 +27,7 @@ import org.springframework.test.web.servlet.MockMvc;
  * once (recorded as scanned, by the scanner), an infected one is rejected with the finding, and a scanner failure
  * leaves the file in quarantine for a person. Without one (every other test) nothing is ever called clean.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-upload-scanner;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-upload-scanner")
 @AutoConfigureMockMvc
 @Import(UploadScannerHookTest.Scanner.class)
 class UploadScannerHookTest {

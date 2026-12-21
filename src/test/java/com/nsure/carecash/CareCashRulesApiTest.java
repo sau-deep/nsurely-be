@@ -27,7 +27,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * lives only, a stay over the cover anniversary, a readmission sharing its event's limits, opening days, a premium
  * waiver once per window and its reversal, cover judged at the admission date, and a rule change under maker-checker.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-care-cash-rules;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-care-cash-rules")
 @AutoConfigureMockMvc
 class CareCashRulesApiTest {
 

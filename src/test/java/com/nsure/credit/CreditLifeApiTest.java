@@ -21,7 +21,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /** IL05 Individual credit life (NS-IL05-001..006, AT-IL05-01..03). */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-credit;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-credit")
 @AutoConfigureMockMvc
 class CreditLifeApiTest {
 

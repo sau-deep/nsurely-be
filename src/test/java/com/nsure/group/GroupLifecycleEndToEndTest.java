@@ -31,7 +31,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * and the renewal, reconciling accepted rows to member changes, cover to certificates, bills to cover and the
  * invoice and receipt to balanced journals.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-group;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-group")
 @AutoConfigureMockMvc
 class GroupLifecycleEndToEndTest {
 

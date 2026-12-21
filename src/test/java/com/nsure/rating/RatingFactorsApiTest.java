@@ -25,7 +25,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * gender, tobacco and occupation-class multipliers; a missing factor is refused, never assumed; the quote replays
  * from the stored rating details; and an application whose answers contradict them is referred.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-rating-factors;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-rating-factors")
 @AutoConfigureMockMvc
 class RatingFactorsApiTest {
 

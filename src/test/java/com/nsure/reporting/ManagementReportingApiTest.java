@@ -28,7 +28,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * (NS-SH13-001..005, AT-SH13-01..03).
  */
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:nsure-management-reporting;DB_CLOSE_DELAY=-1",
+        "spring.datasource.url=jdbc:h2:mem:nsure-management-reporting",
         "nsure.integration.dispatch-delay-ms=3600000"})
 @AutoConfigureMockMvc
 class ManagementReportingApiTest {

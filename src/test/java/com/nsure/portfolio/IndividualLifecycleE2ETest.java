@@ -27,7 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * first premium (inception, receipt, journal, schedule, message) → endorsement → grace, cover ended and resumed by a
  * late premium → claim. Each step checks the versions, the cover history and the financial effect it should leave.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-individual-lifecycle;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-individual-lifecycle")
 @AutoConfigureMockMvc
 class IndividualLifecycleE2ETest {
 

@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
  * The seeded roles hold exactly the spec grant matrix (spec 04 §4, 11 §2.2, 12 §3.3), and the permission table
  * holds exactly the closed vocabulary in source (A-4). Both directions: drift in either is a failing build.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-rbac-matrix;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-rbac-matrix")
 @Transactional
 class RbacMatrixTest {
 

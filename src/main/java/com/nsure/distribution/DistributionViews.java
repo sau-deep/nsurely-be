@@ -44,8 +44,27 @@ public final class DistributionViews {
             // The rule in force today for its product and intermediary type.
             boolean current,
             String createdBy,
-            LocalDateTime createdAt
+            LocalDateTime createdAt,
+            // NS-01/NS-12: PENDING_APPROVAL, APPROVED, ACTIVE or REJECTED; the draft configuration it waits for.
+            String status,
+            String configRef,
+            boolean awaitingRelease,
+            int versionNo,
+            LocalDate effectiveTo,
+            String reason,
+            String approvedBy,
+            LocalDateTime approvedAt,
+            String decisionNote,
+            LocalDateTime activatedAt
     ) {
+    }
+
+    /**
+     * NS-01: a product a commission rule may name: a live catalogue product, or a configuration that is not on sale
+     * yet, by its stable reference. {@code intermediated} is whether it sells through the broker portal.
+     */
+    public record RuleProductOption(String kind, String product, String configRef, String configStatus,
+            String planName, List<String> channels, boolean intermediated, String label) {
     }
 
     /** NS-SH06-004: an override rate earned by an intermediary on business written below it in the hierarchy. */
@@ -82,7 +101,10 @@ public final class DistributionViews {
             // AT-SH06-03: a transfer is PENDING until a second person approves it.
             String status,
             String approvedBy,
-            String transferReason
+            String transferReason,
+            // NS-21: ELIGIBLE, UNRESTRICTED or EXCEPTION (approved by a second person), with the check made.
+            String channelCheck,
+            String channelNote
     ) {
     }
 
@@ -128,7 +150,9 @@ public final class DistributionViews {
             // NS-SH06-005: a negative statement carried onto this one.
             String carriedFromRef,
             BigDecimal carriedAmount,
-            String batchRef
+            String batchRef,
+            // NS-22: the external payment reference the statement was paid under.
+            String paymentReference
     ) {
     }
 
@@ -141,7 +165,7 @@ public final class DistributionViews {
     /** A payment batch; {@code lines} is the bank file (one per statement, account masked). */
     public record PaymentBatchView(String ref, String status, int statementCount, BigDecimal totalAmount,
             String provider, String bankFileRef, String preparedBy, LocalDateTime preparedAt, String releasedBy,
-            LocalDateTime releasedAt, LocalDateTime settledAt, List<BankLine> lines) {
+            LocalDateTime releasedAt, LocalDateTime settledAt, List<BankLine> lines, String paymentReference) {
     }
 
     public record BankLine(String statementRef, String intermediaryRef, String intermediaryName, String bankName,

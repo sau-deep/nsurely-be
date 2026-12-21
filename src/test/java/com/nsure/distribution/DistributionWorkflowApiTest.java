@@ -40,7 +40,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @SuppressWarnings("unchecked")
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:nsure-distribution-workflow;DB_CLOSE_DELAY=-1",
+        "spring.datasource.url=jdbc:h2:mem:nsure-distribution-workflow",
         "nsure.integration.dispatch-delay-ms=3600000"})
 @AutoConfigureMockMvc
 class DistributionWorkflowApiTest {
@@ -101,13 +101,13 @@ class DistributionWorkflowApiTest {
             amount(c.get("amount"), percentOf(premium, "20").negate());
         });
 
-        // Issued by Finance, approved by someone else, then paid in a batch released by a third look.
-        String statement = JsonPath.read(mockMvc.perform(json(post("/distribution/statements"), "finance",
+        // NS-22: issued by admin, approved by finance, then paid in a batch released by finance2 under a bank reference.
+        String statement = JsonPath.read(mockMvc.perform(json(post("/distribution/statements"), "distribution",
                         "{\"intermediaryRef\":\"" + agent + "\"}"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.ref");
         mockMvc.perform(post("/distribution/payment-batches").with(signedIn("finance", "password")))
                 .andExpect(status().isUnprocessableEntity());
-        mockMvc.perform(post("/distribution/statements/" + statement + "/approve").with(signedIn("admin", "password")))
+        mockMvc.perform(post("/distribution/statements/" + statement + "/approve").with(signedIn("finance", "password")))
                 .andExpect(status().isOk());
         // No bank account to pay into yet: the statement waits and nothing is batched.
         mockMvc.perform(post("/distribution/payment-batches").with(signedIn("finance", "password")))
@@ -126,9 +126,9 @@ class DistributionWorkflowApiTest {
                 .andReturn().getResponse().getContentAsString();
         String batchRef = JsonPath.read(batch, "$.ref");
         assertThat((List<String>) JsonPath.read(batch, "$.lines[*].statementRef")).contains(statement);
-        mockMvc.perform(post("/distribution/payment-batches/" + batchRef + "/release").with(signedIn("finance", "password")))
+        mockMvc.perform(json(post("/distribution/payment-batches/" + batchRef + "/release"), "finance", "{\"paymentReference\":\"BANKFILE-" + batchRef + "\"}"))
                 .andExpect(status().isForbidden());
-        mockMvc.perform(post("/distribution/payment-batches/" + batchRef + "/release").with(signedIn("admin", "password")))
+        mockMvc.perform(json(post("/distribution/payment-batches/" + batchRef + "/release"), "finance2", "{\"paymentReference\":\"BANKFILE-" + batchRef + "\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("SETTLED"));
         mockMvc.perform(get("/distribution/statements").with(signedIn("distribution", "password")))
@@ -157,16 +157,16 @@ class DistributionWorkflowApiTest {
         assertThat(clawbacks).singleElement().satisfies(c -> amount(c.get("amount"), percentOf(premium, "20").negate()));
 
         // The clawback nets a negative statement: it cannot be approved, and is carried onto the next one.
-        String negative = JsonPath.read(mockMvc.perform(json(post("/distribution/statements"), "finance",
+        String negative = JsonPath.read(mockMvc.perform(json(post("/distribution/statements"), "distribution",
                         "{\"intermediaryRef\":\"" + agent + "\"}"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.ref");
-        mockMvc.perform(post("/distribution/statements/" + negative + "/approve").with(signedIn("admin", "password")))
+        mockMvc.perform(post("/distribution/statements/" + negative + "/approve").with(signedIn("finance", "password")))
                 .andExpect(status().isUnprocessableEntity());
         String next = pendingPolicy("Term Life");
         assign(next, agent).andExpect(status().isOk());
         pay(next);
         dispatch();
-        String carried = mockMvc.perform(json(post("/distribution/statements"), "finance",
+        String carried = mockMvc.perform(json(post("/distribution/statements"), "distribution",
                         "{\"intermediaryRef\":\"" + agent + "\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.carriedFromRef").value(negative))
@@ -272,12 +272,12 @@ class DistributionWorkflowApiTest {
     // ── helpers ──────────────────────────────────────────────────────────────────────────────────
 
     private String issueApproveAndPay(String agent) throws Exception {
-        String statement = JsonPath.read(mockMvc.perform(json(post("/distribution/statements"), "finance",
+        String statement = JsonPath.read(mockMvc.perform(json(post("/distribution/statements"), "distribution",
                         "{\"intermediaryRef\":\"" + agent + "\"}"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.ref");
-        mockMvc.perform(post("/distribution/statements/" + statement + "/approve").with(signedIn("admin", "password")))
+        mockMvc.perform(post("/distribution/statements/" + statement + "/approve").with(signedIn("finance", "password")))
                 .andExpect(status().isOk());
-        mockMvc.perform(post("/distribution/statements/" + statement + "/pay").with(signedIn("finance", "password")))
+        mockMvc.perform(json(post("/distribution/statements/" + statement + "/pay"), "finance2", "{\"paymentReference\":\"EFT-" + statement + "\"}"))
                 .andExpect(status().isOk());
         return statement;
     }

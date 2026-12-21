@@ -20,7 +20,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * NS-ARC-005 / NS-TXN-001: customers and applications carry a row version, returned with the record. A command sent
  * with the version the screen showed (If-Match) is refused with 409 STALE_VERSION once someone else changed it.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-record-version;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-record-version")
 @AutoConfigureMockMvc
 class RecordVersionApiTest {
 

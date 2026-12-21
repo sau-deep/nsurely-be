@@ -23,7 +23,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 /** A-27: a customer awaiting KYC uploads identity evidence in the portal; KYC reviewers open it on the record. */
-@SpringBootTest(properties = {"spring.datasource.url=jdbc:h2:mem:nsure-identity-documents;DB_CLOSE_DELAY=-1",
+@SpringBootTest(properties = {"spring.datasource.url=jdbc:h2:mem:nsure-identity-documents",
         "nsure.documents.dir=target/test-documents/identity"})
 @AutoConfigureMockMvc
 @SuppressWarnings("unchecked")

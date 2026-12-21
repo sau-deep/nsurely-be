@@ -45,7 +45,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * </ul>
  */
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:nsure-release-integrity;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=20000",
+        "spring.datasource.url=jdbc:h2:mem:nsure-release-integrity;LOCK_TIMEOUT=20000",
         "nsure.product.release-signoffs=true"})
 @AutoConfigureMockMvc
 class ReleaseIntegrityApiTest {

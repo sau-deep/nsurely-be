@@ -27,7 +27,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * (NS-SH02-002, NS-SH03-002, NS-SH05-005), mapping versions (NS-SH12-006), batch file encryption (NS-SH12-002), the
  * governed chatbot and copilot (section 15, NS-AIG-004..006), and investment prices (FR-226..235).
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-gaps;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-gaps")
 @AutoConfigureMockMvc
 class GapClosureApiTest {
 

@@ -173,9 +173,126 @@ public class ClaimWorkflow {
         return LIFECYCLE.personActionsFrom(state);
     }
 
-    /** Actions a person may take on this claim now. */
+    /** Moves towards payout; never offered on a claim whose hard checks failed or have not run (NS-25). */
+    private static final Set<String> TOWARDS_PAYOUT = Set.of("assess", "approve", "refer-up");
+
+    /**
+     * Actions a person may take on this claim now, ignoring who is acting. An open claim with no valid cover for the
+     * event can only be rejected (or its checks re-run): it is never offered for recommendation or approval (NS-25).
+     */
     public static List<String> allowedActions(InsuranceClaim claim) {
-        return allowedActions(claim.getStatus());
+        List<String> actions = allowedActions(claim.getStatus());
+        if (OPEN_STATES.contains(claim.getStatus()) && !blockingChecks(claim).isEmpty()) {
+            return actions.stream().filter(action -> !TOWARDS_PAYOUT.contains(action)).toList();
+        }
+        return actions;
+    }
+
+    /**
+     * Why {@code actor} may not take {@code action} on this claim although it is legal from its state and they hold
+     * the permission; null when nothing stands in the way. The same rules the actions themselves enforce (NS-23 to
+     * NS-26), so the screen offers only what the server will accept.
+     */
+    public String blockedFor(InsuranceClaim claim, String action, AppUser actor) {
+        String me = actor.getUsername();
+        return switch (action) {
+            case "approve" -> {
+                if (controls.isEnabled(ControlKey.CLAIM_FOUR_EYES.key()) && claim.getRecommendedById() != null
+                        && claim.getRecommendedById().equals(actor.getId())
+                        && !actor.hasPermissionTo("OVERRIDE_CLAIM_FOUR_EYES")) {
+                    yield "You recommended this claim, so a different person approves it (four-eyes).";
+                }
+                if (!claim.isPayoutVerified()) {
+                    yield "The payee's payout details are not verified yet. Someone other than "
+                            + (claim.getPayeeChangedBy() == null ? "whoever entered them" : claim.getPayeeChangedBy())
+                            + " verifies them against the claim documents first.";
+                }
+                // As approve() enforces: authority for the claim as referred or recommended, never a partial approval.
+                BigDecimal payout = claim.getReferredLimit() != null ? claim.getReferredLimit() : decisionAmount(claim);
+                java.util.Optional<BigDecimal> limit = approvalLimits.limitFor(actor);
+                if (payout != null && limit.isPresent() && payout.compareTo(limit.get()) > 0) {
+                    yield "The payout of " + Money.display(payout) + " is above your approval limit of "
+                            + Money.display(limit.get()) + ". Refer it to a higher authority.";
+                }
+                yield null;
+            }
+            case "refer-up" -> {
+                if (claim.getReferredLimit() != null) {
+                    yield alreadyReferred(claim);
+                }
+                BigDecimal payout = decisionAmount(claim);
+                java.util.Optional<BigDecimal> limit = approvalLimits.limitFor(actor);
+                yield payout != null && limit.isPresent() && payout.compareTo(limit.get()) > 0 ? null
+                        : "The payout is within your approval limit; decide the claim yourself.";
+            }
+            case "pay" -> payerConflict(claim, me);
+            default -> null;
+        };
+    }
+
+    private static String alreadyReferred(InsuranceClaim claim) {
+        return claim.getRef() + " is already referred to a higher authority"
+                + (claim.getReferredBy() == null ? "" : " by " + claim.getReferredBy()) + " (needs "
+                + Money.display(claim.getReferredLimit()) + "). It waits in their approval queue.";
+    }
+
+    /** The actions {@code actor} may take on this claim now: legal, permitted, and not blocked by {@link #blockedFor}. */
+    public List<String> actionsFor(InsuranceClaim claim, AppUser actor) {
+        List<String> mine = new ArrayList<>();
+        for (String action : allowedActions(claim)) {
+            Lifecycle.Transition transition = LIFECYCLE.find(action, claim.getStatus());
+            if (transition != null && actor.hasPermissionTo(transition.permission())
+                    && blockedFor(claim, action, actor) == null) {
+                mine.add(action);
+            }
+        }
+        return mine;
+    }
+
+    /**
+     * The payout a decision on this recommended claim is about: what the assessor recommended, else the most payable.
+     * Null when the claim is not waiting for a decision.
+     */
+    public BigDecimal decisionAmount(InsuranceClaim claim) {
+        if (!RECOMMENDED.equals(claim.getStatus()) || claim.getPolicyRef() == null) {
+            return null;
+        }
+        return claim.getRecommendedAmount() != null ? claim.getRecommendedAmount()
+                : financials.calculation(claim, policies.policy(claim.getPolicyRef())).mostPayable();
+    }
+
+    /**
+     * NS-24: the payout is released by someone other than who approved it, recommended it, or last entered the payee's
+     * payout details. Enforced on identity for every role, privileged ones included; the four-eyes toggle does not
+     * switch it off. Null when {@code payer} may release it.
+     */
+    static String payerConflict(InsuranceClaim claim, String payer) {
+        if (payer == null) {
+            return null;
+        }
+        if (payer.equalsIgnoreCase(trim(claim.getAdjudicatedBy()))) {
+            return "You approved " + claim.getRef() + ", so someone else releases its payout.";
+        }
+        if (payer.equalsIgnoreCase(trim(claim.getRecommendedBy()))) {
+            return "You recommended " + claim.getRef() + ", so someone else releases its payout.";
+        }
+        if (payer.equalsIgnoreCase(trim(claim.getPayeeChangedBy()))) {
+            return "You entered the payee's payout details on " + claim.getRef() + ", so someone else releases the"
+                    + " payout.";
+        }
+        return null;
+    }
+
+    /** The person's claim approval limit, delegations included; null when unlimited or when they approve no claims. */
+    public BigDecimal approvalLimitOf(AppUser user) {
+        return approvalLimits.limitFor(user).orElse(null);
+    }
+
+    /** NS-24: mandatory evidence may be waived with a reason only for a payout up to this amount. */
+    public BigDecimal evidenceWaiverCeiling() {
+        return controls.isEnabled(ControlKey.CLAIM_EVIDENCE_WAIVER_CEILING.key())
+                ? controls.valueOf(ControlKey.CLAIM_EVIDENCE_WAIVER_CEILING.key())
+                : BigDecimal.ZERO;
     }
 
     /** Every status write: refused (409) unless the claim lifecycle has the move. */
@@ -539,29 +656,65 @@ public class ClaimWorkflow {
         return claim;
     }
 
-    /** Assessor recommends the claim. Needs complete payout details, which the assessor thereby confirms. */
+    /**
+     * Assessor recommends the claim (NS-25): with an assessment note and the amount they recommend, no more than the
+     * most payable on the event date. A claim with no valid cover cannot be recommended (only rejected). Recommending
+     * never verifies the payee (NS-23): payout details are verified by someone other than who entered them, through
+     * {@link #setPayee}. Mandatory evidence still outstanding is recorded; above the evidence waiver ceiling it stops
+     * the recommendation (NS-24), so the assessor asks for it first.
+     */
     @Transactional
-    public InsuranceClaim assess(String ref, String note, AppUser actor) {
+    public InsuranceClaim assess(String ref, String note, BigDecimal recommendedAmount, AppUser actor) {
         InsuranceClaim claim = claim(ref);
         String previous = guard(claim, "assess", actor);
         requireCover(claim, "recommend");
+        String text = trim(note);
+        if (text.length() < 10) {
+            throw new com.nsure.common.exception.InvalidFieldException("note", "Write the assessment note (at least 10"
+                    + " characters): what was checked and why " + ref + " should be paid.");
+        }
+        if (text.length() > 1000) {
+            throw new com.nsure.common.exception.InvalidFieldException("note",
+                    "Keep the assessment note to 1000 characters.");
+        }
         if (!hasPayoutDetails(claim)) {
             throw new IllegalArgumentException("This claim has no complete payout details. Add the payee's name, "
                     + "payout method and account / wallet number first.");
         }
-        if (!claim.isPayoutVerified()) {
-            claim.verifyPayout(actor.getUsername());
+        ClaimFinancials.Calculation calc = financials.calculation(claim, policies.policy(claim.getPolicyRef()));
+        if (recommendedAmount == null) {
+            throw new com.nsure.common.exception.InvalidFieldException("recommendedAmount", "Give the amount you"
+                    + " recommend paying (at most " + Money.display(calc.mostPayable()) + ").");
         }
-        claim.recommend(actor.getUsername(), actor.getId());
-        move(claim, RECOMMENDED);
-        // NS-SH05-003: outstanding mandatory evidence does not stop the recommendation, but it is on the record and
-        // the approver must give a reason to approve without it.
+        if (recommendedAmount.signum() <= 0) {
+            throw new com.nsure.common.exception.InvalidFieldException("recommendedAmount",
+                    "The recommended amount must be greater than zero. A claim that should not be paid is rejected.");
+        }
+        if (recommendedAmount.compareTo(calc.mostPayable()) > 0) {
+            throw new com.nsure.common.exception.InvalidFieldException("recommendedAmount", "You can recommend at most "
+                    + Money.display(calc.mostPayable()) + ", the most payable on the event date after deductions and"
+                    + " limits.");
+        }
         List<String> missing = financials.missingMandatory(claim);
+        BigDecimal ceiling = evidenceWaiverCeiling();
+        if (!missing.isEmpty() && recommendedAmount.compareTo(ceiling) > 0) {
+            throw new IllegalArgumentException("Required evidence is not on file for " + ref + ": "
+                    + String.join(", ", missing) + ". A payout above " + Money.display(ceiling) + " cannot be"
+                    + " recommended without it; ask for the evidence first.");
+        }
+        claim.assessment(recommendedAmount, text);
+        claim.recommend(actor.getUsername(), actor.getId());
+        claim.referUp(null, null, null);
+        move(claim, RECOMMENDED);
         history.record(WorkflowHistory.CLAIM, ref, claim.getCustomerName(), "Assessed", previous, RECOMMENDED,
-                "Recommended for payout of " + Money.display(claim.getAmount()) + (trim(note).isEmpty() ? "" : " · " + trim(note))
-                        + (missing.isEmpty() ? "" : " · evidence outstanding: " + String.join(", ", missing)),
+                clip("Recommended for payout of " + Money.display(recommendedAmount)
+                        + (recommendedAmount.compareTo(calc.mostPayable()) < 0
+                                ? " (most payable " + Money.display(calc.mostPayable()) + ")" : "")
+                        + " · " + text + (missing.isEmpty() ? "" : " · evidence outstanding: " + String.join(", ", missing))
+                        + (claim.isPayoutVerified() ? "" : " · payee not yet verified")),
                 actor.getUsername());
-        Map<String, Object> assessed = decisionPayload(claim, trim(note).isEmpty() ? null : trim(note));
+        Map<String, Object> assessed = decisionPayload(claim, text);
+        assessed.put("recommendedAmount", recommendedAmount.toPlainString());
         assessed.put("evidenceOutstanding", missing.size());
         outbox.publish(Events.CLAIM_ASSESSED, ref, assessed, actor.getUsername());
         return claim;
@@ -646,7 +799,9 @@ public class ClaimWorkflow {
         }
         InsurancePolicy policy = policies.policy(claim.getPolicyRef());
         ClaimFinancials.Calculation calc = financials.calculation(claim, policy);
-        BigDecimal payout = requestedPayout == null ? calc.mostPayable() : requestedPayout;
+        // NS-25: the approver decides on what the assessor recommended unless they give an amount of their own.
+        BigDecimal payout = requestedPayout != null ? requestedPayout
+                : claim.getRecommendedAmount() != null ? claim.getRecommendedAmount() : calc.mostPayable();
         if (payout.signum() <= 0) {
             throw new IllegalArgumentException("Payout amount must be greater than zero");
         }
@@ -675,6 +830,17 @@ public class ClaimWorkflow {
         }
         claim.setExclusionNote(calc.exclusions() == null ? null : clip(exclusion));
         approvalLimits.assertWithinLimit(actor, payout);
+        // NS-26: authority is for the claim as recommended (or as referred), not for a smaller amount that happens to
+        // fit the approver's limit: an over-limit claim is referred, never partially approved to stay within it.
+        BigDecimal authorityNeeded = claim.getReferredLimit() != null ? claim.getReferredLimit()
+                : claim.getRecommendedAmount();
+        java.util.Optional<BigDecimal> ownLimit = approvalLimits.limitFor(actor);
+        if (authorityNeeded != null && ownLimit.isPresent() && authorityNeeded.compareTo(ownLimit.get()) > 0) {
+            throw new com.nsure.security.exception.NoAuthorizationException(ref + " needs approval authority of at least "
+                    + Money.display(authorityNeeded) + (claim.getReferredLimit() != null ? " (referred to a higher authority)"
+                    : " (the recommended payout)") + "; your limit is " + Money.display(ownLimit.get())
+                    + ". It is not approved for less to fit a limit: refer it up.");
+        }
         // NS-SH11-006: an open fraud referral holds the approval until compliance concludes it.
         String fraud = fraudReferrals == null ? null : fraudReferrals.openReferralOnClaim(ref);
         if (fraud != null) {
@@ -683,6 +849,13 @@ public class ClaimWorkflow {
         }
         List<String> missing = financials.missingMandatory(claim);
         String evidenceReason = trim(evidenceOverrideReason);
+        // NS-24: above the waiver ceiling the documents must be on file; no reason, role or override approves without.
+        BigDecimal waiverCeiling = evidenceWaiverCeiling();
+        if (!missing.isEmpty() && payout.compareTo(waiverCeiling) > 0) {
+            throw new IllegalArgumentException("Required evidence is not yet on file for " + ref + ": "
+                    + String.join(", ", missing) + ". A payout of " + Money.display(payout) + " is above the evidence"
+                    + " waiver ceiling of " + Money.display(waiverCeiling) + ", so it cannot be approved without it.");
+        }
         if (!missing.isEmpty() && evidenceReason.isEmpty()) {
             throw new IllegalArgumentException("Required evidence is not yet on file for " + ref + ": "
                     + String.join(", ", missing) + ". Enter a reason for approving without it; the reason is kept with"
@@ -746,14 +919,25 @@ public class ClaimWorkflow {
     public InsuranceClaim referUp(String ref, String reason, AppUser actor) {
         InsuranceClaim claim = claim(ref);
         String previous = guard(claim, "refer-up", actor);
+        requireCover(claim, "refer");
+        // The referral stands until the higher authority decides it; it is not re-sent or overwritten.
+        if (claim.getReferredLimit() != null) {
+            throw new IllegalArgumentException(alreadyReferred(claim));
+        }
         String text = trim(reason);
         if (text.length() < 5) {
             throw new IllegalArgumentException("Say why the claim is referred (at least 5 characters).");
         }
-        InsurancePolicy policy = policies.policy(claim.getPolicyRef());
-        BigDecimal needed = financials.calculation(claim, policy).mostPayable();
+        // NS-26: the authority needed is for the payout being decided: the recommended amount, else the most payable.
+        BigDecimal needed = decisionAmount(claim);
+        if (needed == null) {
+            // decisionAmount needs a recommended claim linked to a policy; without one there is no payout to refer.
+            throw new IllegalArgumentException("Cannot refer " + ref + ": its payout cannot be determined because it"
+                    + " is not linked to a policy. Link it to the policy first.");
+        }
         java.util.Optional<BigDecimal> own = approvalLimits.limitFor(actor);
-        if (own.isPresent() && needed.compareTo(own.get()) <= 0) {
+        // An unlimited approver (no limit) decides it; so does one whose limit covers it.
+        if (own.isEmpty() || needed.compareTo(own.get()) <= 0) {
             throw new IllegalArgumentException("The payout of " + Money.display(needed) + " is within your own approval"
                     + " limit; decide the claim yourself.");
         }
@@ -761,6 +945,11 @@ public class ClaimWorkflow {
         history.record(WorkflowHistory.CLAIM, ref, claim.getCustomerName(), "Referred to a higher authority", previous,
                 previous, "Needs approval authority of at least " + Money.display(needed) + ": " + text,
                 actor.getUsername());
+        // A notice only: the referral waits in the higher-authority queue (CLAIM_REFERRAL) for a person to decide it.
+        Map<String, Object> referred = decisionPayload(claim, text);
+        referred.put("authorityNeeded", needed.toPlainString());
+        referred.put("referredBy", actor.getUsername());
+        outbox.publish(Events.CLAIM_REFERRED, ref, referred, actor.getUsername());
         return claim;
     }
 
@@ -832,12 +1021,19 @@ public class ClaimWorkflow {
     public InsuranceClaim pay(String ref, AppUser actor) {
         InsuranceClaim claim = claim(ref);
         String previous = guard(claim, "pay", actor);
+        // NS-24: recommendation, approval and payout release are three different people.
+        String conflict = payerConflict(claim, actor.getUsername());
+        if (conflict != null) {
+            throw new com.nsure.security.exception.NoAuthorizationException(conflict);
+        }
         if (!hasPayoutDetails(claim)) {
             throw new IllegalArgumentException("This claim has no payout details to pay to.");
         }
-        if (PAYOUT_FAILED.equals(previous) && !claim.isPayoutVerified()) {
-            throw new IllegalArgumentException("The last payout failed. Correct and verify the payee's payout details"
-                    + " before sending it again.");
+        if (!claim.isPayoutVerified()) {
+            throw new IllegalArgumentException(PAYOUT_FAILED.equals(previous)
+                    ? "The last payout failed. Correct and verify the payee's payout details before sending it again."
+                    : "The payee's payout details are not verified. Someone other than who entered them verifies them"
+                            + " before the payout is sent.");
         }
         // The approved instruction is sent; a failed or returned one is replaced by a new instruction to the
         // corrected, re-verified payee, approved by whoever sends it (it names the instruction it replaces).
@@ -1365,10 +1561,12 @@ public class ClaimWorkflow {
         LocalDate start = policy.getCoverStartDate();
         String state = start == null || start.isAfter(event) ? "Not yet in cover" : stateOn(policy, event);
         int waiting = policies.terms(policy).getWaitingPeriodDays();
+        // NS-33: paid to comes from the same ledger calculation as the policy account, not the next due date.
+        LocalDate paidTo = policies.paidTo(policy);
         return new PortfolioViews.EventCoverView(event.toString(), state == null ? PolicyWorkflow.ACTIVE : state,
                 coverInForceOn(policy, event), start == null ? null : start.toString(), waiting,
                 start == null ? null : start.plusDays(waiting).toString(), claim.getAmount(),
-                policy.getNextPremiumDue() == null ? null : policy.getNextPremiumDue().toString(),
+                paidTo == null ? null : paidTo.toString(),
                 policy.getGracePeriodEnd() == null ? null : policy.getGracePeriodEnd().toString(),
                 policies.beneficiariesOn(policy, event).stream().map(PolicyBeneficiary::getFullName).toList());
     }

@@ -27,7 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** Collections (SH04): due schedule, reversals with a cover review, split suspense and statement reconciliation. */
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:nsure-collections;DB_CLOSE_DELAY=-1",
+        "spring.datasource.url=jdbc:h2:mem:nsure-collections",
         "nsure.integration.dispatch-delay-ms=3600000"})
 @AutoConfigureMockMvc
 class CollectionsApiTest {

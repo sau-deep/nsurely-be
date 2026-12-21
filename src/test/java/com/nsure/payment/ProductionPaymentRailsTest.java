@@ -43,7 +43,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * settings are the prod profile's own (application-prod.yml; NSURE_CARD_GATEWAY and NSURE_DEMO_PAYMENTS unset).
  */
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:nsure-payment-prod;DB_CLOSE_DELAY=-1",
+        "spring.datasource.url=jdbc:h2:mem:nsure-payment-prod",
         DB_USER, DB_PASSWORD, MIGRATE, INSURER_CODE, INSURER_ENVIRONMENT, INSURER_NAME, BIND_IDENTITY,
         PUBLIC_BASE_URL, UI_BASE_URL, EXPOSE_OTP})
 @ActiveProfiles("prod")
@@ -147,7 +147,7 @@ class ProductionPaymentRailsTest {
     void aSimulatedCardGatewayStopsStartUp() {
         // Same environment as above, but the operator points cards at the simulator without demo payments.
         // Command-line arguments, like the environment in a deployment, outrank application-prod.yml.
-        String[] args = List.of("spring.datasource.url=jdbc:h2:mem:nsure-payment-prod-refused;DB_CLOSE_DELAY=-1",
+        String[] args = List.of("spring.datasource.url=jdbc:h2:mem:nsure-payment-prod-refused",
                         DB_USER, DB_PASSWORD, MIGRATE, INSURER_CODE, INSURER_ENVIRONMENT, INSURER_NAME, BIND_IDENTITY,
                         PUBLIC_BASE_URL, UI_BASE_URL, "server.port=0", "nsure.payments.card-gateway=SIMULATOR")
                 .stream().map(property -> "--" + property).toArray(String[]::new);

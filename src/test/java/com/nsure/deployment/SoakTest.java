@@ -24,7 +24,7 @@ import org.springframework.test.web.servlet.MockMvc;
  * The agreed one-hour soak: 25 users for 3600 seconds. It stays out of the default suite and runs only when
  * {@code nsure.soak=true}.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-soak;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-soak")
 @AutoConfigureMockMvc
 @EnabledIfSystemProperty(named = "nsure.soak", matches = "true")
 class SoakTest {

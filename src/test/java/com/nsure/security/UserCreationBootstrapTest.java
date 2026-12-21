@@ -22,7 +22,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * nobody to ask. While no other enabled user could approve, the creation is applied at once, recorded and alerted to
  * auditors; as soon as a second checker exists it waits for them like any other.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-user-bootstrap;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-user-bootstrap")
 @AutoConfigureMockMvc
 class UserCreationBootstrapTest {
 

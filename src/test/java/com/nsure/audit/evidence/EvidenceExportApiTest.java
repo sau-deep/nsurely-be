@@ -18,7 +18,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /** NS-SH11-007 / SH11 workspace: audit evidence searched by actor, record type and dates, and exported as CSV. */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-test;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-test")
 @AutoConfigureMockMvc
 class EvidenceExportApiTest {
 

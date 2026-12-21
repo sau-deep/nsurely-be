@@ -102,9 +102,12 @@ public class ProductRelease {
             PlanChangeControl.PlanChange planChange) {
     }
 
-    /** A rate table a configuration may be priced from, with the cover its published rates were priced for. */
+    /**
+     * A rate table a configuration may be priced from, with the cover its published rates were priced for.
+     * SCRUM-48: unreleasedConfiguration names the configuration whose not-yet-released plan it prices (else null).
+     */
     public record RateTableOption(String ref, String title, String product, String plan, String version,
-            List<BigDecimal> coverBasis, boolean active) {
+            List<BigDecimal> coverBasis, boolean active, String unreleasedConfiguration) {
     }
 
     private final EntityManager em;
@@ -152,6 +155,23 @@ public class ProductRelease {
     private boolean releaseSignOffs = true;
     /** Nsure 02 / NS-02: the plan on sale changes only as a reviewed, recorded revision. */
     private PlanChangeControl planChanges;
+    /** Nsure 04 / NS-01: commission rules approved for a draft configuration activate with its release. */
+    private com.nsure.distribution.CommissionRuleService commissionRules;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void commissionRules(com.nsure.distribution.CommissionRuleService commissionRules) {
+        this.commissionRules = commissionRules;
+    }
+
+    /** NS-01: in the release transaction, the rules waiting for this configuration name the product on sale. */
+    private void releaseCommissionRules(ProductConfiguration row, String actor) {
+        if (commissionRules != null) {
+            int activated = commissionRules.released(row.getRef(), targetProduct(row), actor);
+            if (activated > 0) {
+                LOG.info("Released {} with {} commission rule(s) activated", row.getRef(), activated);
+            }
+        }
+    }
 
     @org.springframework.beans.factory.annotation.Autowired
     void productControls(ProductControls controls, ReleaseSignOffControl signOffControl, PlanChangeControl planChanges,
@@ -293,14 +313,14 @@ public class ProductRelease {
             throw new com.nsure.common.exception.InvalidFieldException("rateTableRef", "Rate table "
                     + row.getRateTableRef() + " does not exist.");
         }
-        if (!table.get().getProduct().getName().equals(targetProduct(row))
-                || !table.get().getTier().getName().equals(planName(row))) {
-            String own = product.flatMap(p -> tier(p, planName(row))).flatMap(planChanges::rateTableFor)
+        if (!pricesTarget(table.get(), row)) {
+            String own = ownTable(row)
                     .map(t -> " " + targetProduct(row) + " – " + planName(row) + " is priced from " + t.getRef() + ".")
                     .orElse(" " + targetProduct(row) + " – " + planName(row) + " has no rate table of its own;"
-                            + " leave the rate table empty to sell it at the flat premium.");
+                            + " create one for it under Rate tables, or leave the rate table empty to sell it at the"
+                            + " flat premium.");
             throw new com.nsure.common.exception.InvalidFieldException("rateTableRef", "Rate table "
-                    + row.getRateTableRef() + " is for " + table.get().getTitle() + ", not " + targetProduct(row)
+                    + row.getRateTableRef() + " is for " + describe(table.get()) + ", not " + targetProduct(row)
                     + " – " + planName(row) + "." + own);
         }
         Optional<RateTableVersion> live = published(table.get());
@@ -362,14 +382,15 @@ public class ProductRelease {
         String planName = plan == null || plan.isBlank() ? "Standard" : plan.trim();
         List<RateTableOption> options = new ArrayList<>();
         for (RateTable t : em.createQuery("select t from RateTable t order by t.ref", RateTable.class).getResultList()) {
-            if (product != null && !product.isBlank() && (!t.getProduct().getName().equals(product.trim())
-                    || !t.getTier().getName().equals(planName))) {
+            if (product != null && !product.isBlank() && (!t.getProductName().equals(product.trim())
+                    || !t.getPlanName().equals(planName))) {
                 continue;
             }
             Optional<RateTableVersion> live = published(t);
-            options.add(new RateTableOption(t.getRef(), t.getTitle(), t.getProduct().getName(), t.getTier().getName(),
+            options.add(new RateTableOption(t.getRef(), t.getTitle(), t.getProductName(), t.getPlanName(),
                     live.map(RateTableVersion::getLabel).orElse(null),
-                    live.map(planChanges::coverBasis).orElse(List.of()), t.isActive()));
+                    live.map(planChanges::coverBasis).orElse(List.of()), t.isActive(),
+                    t.isUnreleasedPlan() ? t.getDraftConfiguration().getRef() : null));
         }
         return options;
     }
@@ -640,6 +661,8 @@ public class ProductRelease {
                 }
                 JsonNode before = history.content(row);
                 row.setStatus(ACTIVE);
+                // NS-01: only rules a second person already approved activate; the job approves nothing.
+                releaseCommissionRules(row, WorkflowHistory.SYSTEM);
                 history.record(row, before, WorkflowHistory.SYSTEM);
                 history.publishStatusChange(row, SCHEDULED, WorkflowHistory.SYSTEM);
                 promoted++;
@@ -936,7 +959,7 @@ public class ProductRelease {
                     actual = "REFUSED";
                 } else {
                     try {
-                        actual = rates.priceAtVersion(table.getTier(), List.of(new RateTableService.LifeToPrice(
+                        actual = rates.priceAtVersion(table, List.of(new RateTableService.LifeToPrice(
                                         selfRelationship(), "Golden case", c.getDateOfBirth())), c.getPricedOn(),
                                         candidate.getLabel())
                                 .map(p -> p.monthlyTotal().setScale(2, RoundingMode.HALF_UP).toPlainString())
@@ -1047,8 +1070,7 @@ public class ProductRelease {
         if (row.getRateTableRef() != null) {
             Optional<RateTable> table = rateTable(row.getRateTableRef());
             Optional<RateTableVersion> live = table.flatMap(this::published);
-            boolean sameTarget = table.map(t -> t.getProduct().getName().equals(targetProduct(row))
-                    && t.getTier().getName().equals(planName(row))).orElse(false);
+            boolean sameTarget = table.map(t -> pricesTarget(t, row)).orElse(false);
             ratesNode.put("basis", "RATE_TABLE");
             ratesNode.put("rateTable", row.getRateTableRef());
             live.ifPresent(v -> ratesNode.put("version", v.getLabel()));
@@ -1058,7 +1080,7 @@ public class ProductRelease {
             boolean pricedFor = PlanChangeControl.pricedFor(basis, row.getCoverAmount());
             items.add(new CheckItem("rates", "Rates", table.isPresent() && live.isPresent() && sameTarget && pricedFor,
                     true, table.isEmpty() ? "Rate table " + row.getRateTableRef() + " does not exist"
-                            : !sameTarget ? "Rate table " + row.getRateTableRef() + " is for " + table.get().getTitle()
+                            : !sameTarget ? "Rate table " + row.getRateTableRef() + " is for " + describe(table.get())
                                     + ", not " + targetProduct(row) + " – " + planName(row)
                             : live.isEmpty() ? "Rate table " + row.getRateTableRef() + " has no published version"
                             : !pricedFor ? coverBasisProblem(row, live.get(), basis)
@@ -1120,9 +1142,14 @@ public class ProductRelease {
 
         // Commission for intermediated channels.
         boolean intermediated = split(row.getChannels()).stream().anyMatch(INTERMEDIATED::contains);
+        // NS-01 / NS-12: an approved rule counts, including one approved for this draft configuration (by its stable
+        // reference) that activates when it is released. A rule still waiting for approval does not.
         List<Map<String, Object>> commission = jdbc.queryForList("select id, intermediary_type, initial_rate_percent,"
-                + " renewal_rate_percent, effective_from from dist_commission_rule where product = ? order by"
-                + " intermediary_type, effective_from desc", targetProduct(row));
+                + " renewal_rate_percent, effective_from from dist_commission_rule where (product = ? or config_ref = ?)"
+                + " and status in ('APPROVED', 'ACTIVE') order by intermediary_type, effective_from desc",
+                targetProduct(row), row.getRef());
+        Integer waitingRules = jdbc.queryForObject("select count(*) from dist_commission_rule where (product = ? or"
+                + " config_ref = ?) and status = 'PENDING_APPROVAL'", Integer.class, targetProduct(row), row.getRef());
         ArrayNode commissionNode = manifest.putArray("commission");
         commission.forEach(c -> commissionNode.addObject().put("rule", String.valueOf(c.get("id")))
                 .put("type", String.valueOf(c.get("intermediary_type")))
@@ -1131,7 +1158,10 @@ public class ProductRelease {
         items.add(new CheckItem("commission", "Commission rules", !intermediated || !commission.isEmpty(), intermediated,
                 !intermediated ? "Not sold through intermediaries"
                         : commission.isEmpty() ? "Sold through an intermediary channel but " + targetProduct(row)
-                                + " has no commission rule"
+                                + " has no approved commission rule"
+                                + (waitingRules != null && waitingRules > 0 ? " (" + waitingRules
+                                        + " waiting for approval)" : "; add one for " + row.getRef()
+                                        + " under Distribution > Commission rules")
                         : commission.size() + " commission rule(s) for " + targetProduct(row)));
 
         // Reinsurance (information: treaty terms are decision D09).
@@ -1268,7 +1298,7 @@ public class ProductRelease {
             return "REFUSED: no published rate table version";
         }
         try {
-            return rates.priceAtVersion(table.get().getTier(), List.of(new RateTableService.LifeToPrice(selfRelationship(),
+            return rates.priceAtVersion(table.get(), List.of(new RateTableService.LifeToPrice(selfRelationship(),
                     "Golden case", dob)), on, live.get().getLabel())
                     .map(p -> p.monthlyTotal().setScale(2, RoundingMode.HALF_UP).toPlainString())
                     .orElse("REFUSED: no rate");
@@ -1332,6 +1362,26 @@ public class ProductRelease {
                 rule.ages(row.getMinAge(), row.getMaxAge());
             }
         }
+        // SCRUM-48: the rate table created for this configuration's plan before it existed now prices the plan.
+        Optional<RateTable> unreleased = row.getRateTableRef() == null ? Optional.empty()
+                : rateTable(row.getRateTableRef()).filter(RateTable::isUnreleasedPlan);
+        if (unreleased.isPresent()) {
+            RateTable table = unreleased.get();
+            em.lock(table, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+            if (!table.getDraftConfiguration().getId().equals(row.getId())) {
+                throw new IllegalArgumentException("Rate table " + table.getRef() + " is for " + describe(table)
+                        + ", not " + targetProduct(row) + " – " + planName(row) + ".");
+            }
+            Optional<RateTable> other = planChanges.rateTableFor(tier);
+            if (other.isPresent()) {
+                throw new IllegalArgumentException(targetProduct(row) + " – " + planName(row) + " is priced from "
+                        + other.get().getRef() + " already; choose that table instead of " + table.getRef() + ".");
+            }
+            table.bind(product, tier);
+            em.flush();
+            evidence.record(actor, "Bound rate table to released plan", "Rate table", table.getRef(),
+                    table.getTitle() + " released from " + row.getRef() + " v" + row.getVersionNo());
+        }
         // Contract terms for new business from the effective date (or today); issued policies keep theirs.
         List<ProductVersion> versions = em.createQuery("select v from ProductVersion v where v.product = :p order by"
                 + " v.versionNo desc", ProductVersion.class).setParameter("p", product.getName()).getResultList();
@@ -1363,6 +1413,9 @@ public class ProductRelease {
         row.setWithdrawnBy(null);
         row.setWithdrawnAt(null);
         row.setStatus(due ? ACTIVE : SCHEDULED);
+        if (due) {
+            releaseCommissionRules(row, actor);
+        }
         evidence.record(actor, due ? "Released product configuration" : "Scheduled product configuration",
                 "ProductConfiguration", row.getRef(), product.getName() + " – " + tier.getName() + ": cover "
                         + row.getCoverAmount() + ", premium " + row.getPremiumAmount() + " " + row.getFrequency()
@@ -1624,11 +1677,11 @@ public class ProductRelease {
     // ── internals: lookups ───────────────────────────────────────────────────────────────────────
 
     String targetProduct(ProductConfiguration row) {
-        return row.getCatalogueProduct() == null ? row.getName() : row.getCatalogueProduct();
+        return row.targetProductName();
     }
 
     String planName(ProductConfiguration row) {
-        return row.getPlanName() == null ? "Standard" : row.getPlanName();
+        return row.targetPlanName();
     }
 
     private List<String> postingsFor(ProductConfiguration row) {
@@ -1671,6 +1724,34 @@ public class ProductRelease {
     private Optional<CoverTier> tier(InsuranceProduct product, String name) {
         return em.createQuery("select t from CoverTier t where t.product = :p and t.name = :n", CoverTier.class)
                 .setParameter("p", product).setParameter("n", name).getResultStream().findFirst();
+    }
+
+    /**
+     * Whether {@code table} prices the plan {@code row} releases: that plan's own table, or (SCRUM-48) the table
+     * created for this configuration's plan before release, while that plan has no table of its own on sale.
+     */
+    boolean pricesTarget(RateTable table, ProductConfiguration row) {
+        if (table.isUnreleasedPlan()) {
+            return table.getDraftConfiguration().getId().equals(row.getId()) && tableOnSale(row).isEmpty();
+        }
+        return table.getProductName().equals(targetProduct(row)) && table.getPlanName().equals(planName(row));
+    }
+
+    /** The table of the plan {@code row} releases onto, when that plan is on sale already. */
+    private Optional<RateTable> tableOnSale(ProductConfiguration row) {
+        return product(targetProduct(row)).flatMap(p -> tier(p, planName(row))).flatMap(planChanges::rateTableFor);
+    }
+
+    /** The table that prices the plan {@code row} releases: the plan's on sale, or one created for its unreleased plan. */
+    private Optional<RateTable> ownTable(ProductConfiguration row) {
+        return tableOnSale(row).or(() -> rates.unreleasedPlanTables().stream()
+                .filter(t -> t.getDraftConfiguration().getId().equals(row.getId())).findFirst());
+    }
+
+    /** "{product} – {plan}", saying when the plan is the unreleased plan of a configuration. */
+    private static String describe(RateTable table) {
+        return table.getTitle() + (table.isUnreleasedPlan()
+                ? " (the unreleased plan of " + table.getDraftConfiguration().getRef() + ")" : "");
     }
 
     private Optional<RateTable> rateTable(String ref) {

@@ -2,6 +2,7 @@ package com.nsure.rating;
 
 import com.nsure.portfolio.CoverTier;
 import com.nsure.portfolio.InsuranceProduct;
+import com.nsure.portfolio.ProductConfiguration;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -12,7 +13,11 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
-/** The rate table for one product plan (cover tier); its prices live in immutable versions. */
+/**
+ * The rate table for one product plan (cover tier); its prices live in immutable versions. SCRUM-48: a table may be
+ * created for the plan of a product configuration that is not released yet (a new product, or a new plan of one). It
+ * then has no catalogue product or plan, only that configuration, until the release that puts the plan on sale binds it.
+ */
 @Entity
 @Table(name = "ins_rate_table")
 public class RateTable {
@@ -24,13 +29,23 @@ public class RateTable {
     @Column(name = "record_ref", nullable = false, unique = true, length = 20)
     private String ref;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "product_id", nullable = false)
+    /** Null while the table prices a plan that is not released yet (SCRUM-48). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "product_id")
     private InsuranceProduct product;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "tier_id", nullable = false)
+    /** Null while the table prices a plan that is not released yet (SCRUM-48). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "tier_id")
     private CoverTier tier;
+
+    /**
+     * SCRUM-48: the product configuration whose plan the table was created for before that plan was released. It
+     * stays recorded after the release binds the table to the plan.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "draft_config_id", updatable = false)
+    private ProductConfiguration draftConfiguration;
 
     @Column(nullable = false)
     private boolean active = true;
@@ -62,6 +77,13 @@ public class RateTable {
         this.coverBasis = coverBasis;
         this.createdBy = createdBy;
         this.createdAt = java.time.LocalDateTime.now();
+    }
+
+    /** SCRUM-48: a new table for the plan of an unreleased product configuration; its release binds it to the plan. */
+    RateTable(String ref, ProductConfiguration draftConfiguration, String currency, java.math.BigDecimal coverBasis,
+            String createdBy) {
+        this(ref, null, null, currency, coverBasis, createdBy);
+        this.draftConfiguration = draftConfiguration;
     }
 
     public Long getId() {
@@ -100,8 +122,40 @@ public class RateTable {
         return createdAt;
     }
 
+    /** SCRUM-48: the unreleased configuration the table was created for (null for a table made for a plan on sale). */
+    public ProductConfiguration getDraftConfiguration() {
+        return draftConfiguration;
+    }
+
+    /** SCRUM-48: true until a release binds the table to the catalogue plan it prices. */
+    public boolean isUnreleasedPlan() {
+        return tier == null;
+    }
+
+    /** The product the table prices: the catalogue product, or the one its unreleased configuration will release. */
+    public String getProductName() {
+        return product != null ? product.getName() : draftConfiguration.targetProductName();
+    }
+
+    /** The plan the table prices: the catalogue plan, or the one its unreleased configuration will release. */
+    public String getPlanName() {
+        return tier != null ? tier.getName() : draftConfiguration.targetPlanName();
+    }
+
+    /**
+     * SCRUM-48: the release of the table's configuration put its plan on sale. From now on the table prices that plan
+     * like any other plan's table.
+     */
+    public void bind(InsuranceProduct product, CoverTier tier) {
+        if (this.tier != null) {
+            throw new IllegalStateException(ref + " already prices " + getTitle() + ".");
+        }
+        this.product = product;
+        this.tier = tier;
+    }
+
     /** "{product} – {plan}", as the demo server titles its rate tables. */
     public String getTitle() {
-        return product.getName() + " – " + tier.getName();
+        return getProductName() + " – " + getPlanName();
     }
 }

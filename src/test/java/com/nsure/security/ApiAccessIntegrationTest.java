@@ -21,7 +21,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /** The API access matrix in ApiAccessRules, exercised through the real security filter chain. */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-api-access;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-api-access")
 @AutoConfigureMockMvc
 class ApiAccessIntegrationTest {
 

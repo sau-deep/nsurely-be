@@ -21,7 +21,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** Stored, versioned quotes (NS-IL01-001/004, AT-IL01-01, NS-SH03-003/005). */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-quotes;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-quotes")
 @AutoConfigureMockMvc
 class QuoteApiTest {
 

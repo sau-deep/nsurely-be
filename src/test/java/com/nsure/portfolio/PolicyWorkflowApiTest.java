@@ -24,7 +24,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Customer reviews (KYC, EDD) and the policy lifecycle as on the demo server: a purchase waits for its first
  * premium, goes Active when paid, expires if not paid in time, can be cancelled unpaid, and lapses after grace.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-policy-workflow;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-policy-workflow")
 @AutoConfigureMockMvc
 class PolicyWorkflowApiTest {
 

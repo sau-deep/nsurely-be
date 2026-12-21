@@ -40,7 +40,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * business (AT-SH06-02), a transfer moves future commission (AT-SH06-03), and statements net and pay once.
  */
 @SuppressWarnings("unchecked")
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-distribution;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-distribution")
 @AutoConfigureMockMvc
 class DistributionApiTest {
 
@@ -243,9 +243,10 @@ class DistributionApiTest {
         BigDecimal accrued = percentOf(premium(policy), "20");
 
         String issue = "{\"intermediaryRef\":\"" + agent + "\"}";
-        mockMvc.perform(json(post("/distribution/statements"), "distribution", issue))
+        mockMvc.perform(json(post("/distribution/statements"), "admin", issue))
                 .andExpect(status().isForbidden());
-        String body = mockMvc.perform(json(post("/distribution/statements"), "finance", issue))
+        // NS-22: distribution issues, finance approves, finance2 pays: three different people.
+        String body = mockMvc.perform(json(post("/distribution/statements"), "distribution", issue))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ISSUED"))
                 .andExpect(jsonPath("$.lineCount").value(1))
@@ -260,24 +261,34 @@ class DistributionApiTest {
                 .setParameter("type", Events.COMMISSION_RELEASED).setParameter("ref", line).getResultList());
         assertThat(released).singleElement().asString().contains("\"statementRef\":\"" + statement + "\"");
         // Nothing accrued is left for a second statement.
-        mockMvc.perform(json(post("/distribution/statements"), "finance", issue))
+        mockMvc.perform(json(post("/distribution/statements"), "distribution", issue))
                 .andExpect(status().isUnprocessableEntity());
 
         // NS-SH06-006: paid only once someone other than the issuer approves it.
-        mockMvc.perform(post("/distribution/statements/" + statement + "/pay").with(signedIn("finance", "password")))
+        mockMvc.perform(json(post("/distribution/statements/" + statement + "/pay"), "finance2", ref(statement + "/EFT-1")))
                 .andExpect(status().isConflict());
-        mockMvc.perform(post("/distribution/statements/" + statement + "/approve").with(signedIn("finance", "password")))
-                .andExpect(status().isForbidden());
         mockMvc.perform(post("/distribution/statements/" + statement + "/approve").with(signedIn("admin", "password")))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/distribution/statements/" + statement + "/approve").with(signedIn("finance", "password")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("APPROVED"))
-                .andExpect(jsonPath("$.approvedBy").value("admin"));
-        mockMvc.perform(post("/distribution/statements/" + statement + "/pay").with(signedIn("finance", "password")))
+                .andExpect(jsonPath("$.approvedBy").value("finance"));
+        // NS-22: the approver does not pay, and a payment needs its external reference.
+        mockMvc.perform(json(post("/distribution/statements/" + statement + "/pay"), "finance", ref(statement + "/EFT-1")))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(json(post("/distribution/statements/" + statement + "/pay"), "finance2", "{}"))
+                .andExpect(status().is4xxClientError());
+        mockMvc.perform(json(post("/distribution/statements/" + statement + "/pay"), "finance2", ref(statement + "/EFT-1")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PAID"))
-                .andExpect(jsonPath("$.paidBy").value("finance"))
+                .andExpect(jsonPath("$.paidBy").value("finance2"))
+                .andExpect(jsonPath("$.paymentReference").value(statement + "/EFT-1"))
                 .andExpect(jsonPath("$.lines[0].status").value("PAID"));
-        mockMvc.perform(post("/distribution/statements/" + statement + "/pay").with(signedIn("finance", "password")))
+        // The same payment repeated replays; another reference for a paid statement is refused.
+        mockMvc.perform(json(post("/distribution/statements/" + statement + "/pay"), "finance2", ref(statement + "/EFT-1")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paymentReference").value(statement + "/EFT-1"));
+        mockMvc.perform(json(post("/distribution/statements/" + statement + "/pay"), "finance2", ref(statement + "/EFT-2")))
                 .andExpect(status().isConflict());
         Long paidEvents = tx.execute(s -> em.createQuery("select count(e) from OutboxEvent e where e.eventType = :type"
                         + " and e.aggregateRef = :ref", Long.class)
@@ -289,13 +300,12 @@ class DistributionApiTest {
         // Cancelled after payment: the clawback goes on the next statement, which nets negative and is not paid.
         cancelled(policy);
         dispatcher.dispatch();
-        String negative = mockMvc.perform(json(post("/distribution/statements"), "finance", issue))
+        String negative = mockMvc.perform(json(post("/distribution/statements"), "distribution", issue))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.lines[0].kind").value("CLAWBACK"))
                 .andReturn().getResponse().getContentAsString();
         assertAmount(JsonPath.read(negative, "$.netAmount"), accrued.negate());
-        mockMvc.perform(post("/distribution/statements/" + JsonPath.read(negative, "$.ref") + "/pay")
-                        .with(signedIn("finance", "password")))
+        mockMvc.perform(json(post("/distribution/statements/" + JsonPath.read(negative, "$.ref") + "/pay"), "finance2", ref(statement + "/EFT-3")))
                 .andExpect(status().isUnprocessableEntity());
         mockMvc.perform(get("/distribution/statements").with(signedIn("distribution", "password")))
                 .andExpect(status().isOk())
@@ -307,10 +317,18 @@ class DistributionApiTest {
         String today = LocalDate.now().toString();
         String rule = "{\"product\":\"Individual Credit\",\"intermediaryType\":\"BROKER\",\"initialRatePercent\":12.5,"
                 + "\"renewalRatePercent\":6,\"effectiveFrom\":\"" + today + "\"}";
-        mockMvc.perform(json(post("/distribution/commission-rules"), "distribution", rule))
+        // NS-12: a proposal is not in force until someone else approves it.
+        String proposed = mockMvc.perform(json(post("/distribution/commission-rules"), "distribution", rule))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.current").value(true))
-                .andExpect(jsonPath("$.initialRatePercent").value(12.5));
+                .andExpect(jsonPath("$.status").value("PENDING_APPROVAL"))
+                .andExpect(jsonPath("$.current").value(false))
+                .andExpect(jsonPath("$.initialRatePercent").value(12.5))
+                .andReturn().getResponse().getContentAsString();
+        Integer ruleId = JsonPath.read(proposed, "$.id");
+        mockMvc.perform(json(post("/distribution/commission-rules/" + ruleId + "/approve"), "finance", "{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.current").value(true));
         mockMvc.perform(json(post("/distribution/commission-rules"), "distribution", rule))
                 .andExpect(status().isConflict());
         mockMvc.perform(json(post("/distribution/commission-rules"), "distribution", rule.replace("12.5", "120")))
@@ -435,6 +453,10 @@ class DistributionApiTest {
 
     private static void assertAmount(Object actual, BigDecimal expected) {
         assertThat(new BigDecimal(String.valueOf(actual))).isEqualByComparingTo(expected);
+    }
+
+    private static String ref(String reference) {
+        return "{\"paymentReference\":\"" + reference + "\"}";
     }
 
     private static MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder request, String user, String body) {

@@ -25,11 +25,18 @@ import org.springframework.transaction.support.TransactionTemplate;
  * instruction is created with the approval, the bank's answers move it (and the claim) exactly once, a rejection or a
  * return leaves the claim unpaid in the payout exception queue, and an unknown outcome is reconciled before a retry.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-claim-payout-rail;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-claim-payout-rail")
 @AutoConfigureMockMvc
 class ClaimPayoutRailApiTest {
 
     private static final String EVIDENCE = "\"evidenceOverrideReason\":\"Certificate seen at the branch; copy to follow\"";
+
+    /** Evidence is waived on payouts of any size here; the waiver ceiling (NS-24) is tested in ClaimSegregationApiTest. */
+    @org.junit.jupiter.api.BeforeEach
+    void waiveEvidenceOnAnyPayout() {
+        tx.executeWithoutResult(s -> em.createNativeQuery("update operational_control set numeric_value = 1000000"
+                + " where control_key = 'claim.evidence_waiver_ceiling'").executeUpdate());
+    }
 
     @Autowired
     private MockMvc mockMvc;
@@ -53,7 +60,7 @@ class ClaimPayoutRailApiTest {
                 .andReturn().getResponse().getContentAsString();
         String first = JsonPath.read(listed, "$[0].ref");
 
-        mockMvc.perform(post("/portfolio/claims/" + claim + "/pay").with(signedIn("admin", "password")))
+        mockMvc.perform(post("/portfolio/claims/" + claim + "/pay").with(signedIn("assessor2", "password")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("Payout Sent"))
                 .andExpect(jsonPath("$.payoutReference").value(first));
@@ -86,7 +93,7 @@ class ClaimPayoutRailApiTest {
                         "{\"name\":\"Mpho Rail\",\"relationship\":\"Spouse\",\"payoutMethod\":\"Bank Account\","
                                 + "\"accountRef\":\"62009988\",\"verified\":true}"))
                 .andExpect(status().isOk());
-        String resent = mockMvc.perform(post("/portfolio/claims/" + claim + "/pay").with(signedIn("admin", "password")))
+        String resent = mockMvc.perform(post("/portfolio/claims/" + claim + "/pay").with(signedIn("assessor2", "password")))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         String second = JsonPath.read(resent, "$.payoutReference");
@@ -131,7 +138,7 @@ class ClaimPayoutRailApiTest {
     @Test
     void anUnknownOutcomeIsReconciledWithTheBankBeforeAnyRetry() throws Exception {
         String claim = approvedClaim("Kago Unknown", "kagounknown", "Lone Unknown", 15000);
-        String sent = mockMvc.perform(post("/portfolio/claims/" + claim + "/pay").with(signedIn("admin", "password")))
+        String sent = mockMvc.perform(post("/portfolio/claims/" + claim + "/pay").with(signedIn("assessor2", "password")))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         String instruction = JsonPath.read(sent, "$.payoutReference");
         // The bank pays but its callback is lost; then the answer window runs out.
@@ -146,7 +153,7 @@ class ClaimPayoutRailApiTest {
         mockMvc.perform(json(post("/portfolio/claims/" + claim + "/payout-failed"), "admin", "{\"reason\":\"Gave up\"}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.message").value(Matchers.containsString("Reconcile")));
-        mockMvc.perform(post("/portfolio/claims/" + claim + "/pay").with(signedIn("admin", "password")))
+        mockMvc.perform(post("/portfolio/claims/" + claim + "/pay").with(signedIn("assessor2", "password")))
                 .andExpect(status().isUnprocessableEntity());
         // The status enquiry finds the settlement and applies it once.
         mockMvc.perform(post("/payments/payouts/" + instruction + "/reconcile").with(signedIn("assessor", "password")))
@@ -163,7 +170,7 @@ class ClaimPayoutRailApiTest {
     @Test
     void aReturnedSettledPaymentReversesItsConsumptionAndNeedsANewInstructionBeforeClosing() throws Exception {
         String claim = approvedClaim("Onalenna Return", "onalennareturn", "Kefi Return", 12000);
-        String sent = mockMvc.perform(post("/portfolio/claims/" + claim + "/pay").with(signedIn("admin", "password")))
+        String sent = mockMvc.perform(post("/portfolio/claims/" + claim + "/pay").with(signedIn("assessor2", "password")))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         String first = JsonPath.read(sent, "$.payoutReference");
         mockMvc.perform(json(post("/payments/payouts/" + first + "/simulator"), "admin", "{\"action\":\"SETTLE\"}"))
@@ -191,7 +198,7 @@ class ClaimPayoutRailApiTest {
                         "{\"name\":\"Kefi Return\",\"relationship\":\"Spouse\",\"payoutMethod\":\"Orange Money\","
                                 + "\"accountRef\":\"71234567\",\"verified\":true}"))
                 .andExpect(status().isOk());
-        String resent = mockMvc.perform(post("/portfolio/claims/" + claim + "/pay").with(signedIn("admin", "password")))
+        String resent = mockMvc.perform(post("/portfolio/claims/" + claim + "/pay").with(signedIn("assessor2", "password")))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         String second = JsonPath.read(resent, "$.payoutReference");
         mockMvc.perform(json(post("/payments/payouts/" + second + "/simulator"), "admin", "{\"action\":\"SETTLE\"}"))
@@ -206,7 +213,7 @@ class ClaimPayoutRailApiTest {
     @Test
     void aClaimIsNotClosedWhileAPayoutExceptionIsOpen() throws Exception {
         String claim = approvedClaim("Dineo Close", "dineoclose", "Tau Close", 9000);
-        String sent = mockMvc.perform(post("/portfolio/claims/" + claim + "/pay").with(signedIn("admin", "password")))
+        String sent = mockMvc.perform(post("/portfolio/claims/" + claim + "/pay").with(signedIn("assessor2", "password")))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         String instruction = JsonPath.read(sent, "$.payoutReference");
         mockMvc.perform(json(post("/payments/payouts/" + instruction + "/simulator"), "admin", "{\"action\":\"SETTLE\"}"))
@@ -259,8 +266,7 @@ class ClaimPayoutRailApiTest {
                                 + LocalDate.now().minusDays(1) + "\",\"description\":\"Passed away at home.\"}"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         String claim = JsonPath.read(lodged, "$.id");
-        mockMvc.perform(post("/portfolio/claims/" + claim + "/assess").with(signedIn("assessor", "password")))
-                .andExpect(status().isOk());
+        com.nsure.testsupport.Claims.recommend(mockMvc, claim, "assessor", "assessor2");
         mockMvc.perform(json(post("/portfolio/claims/" + claim + "/approve"), "admin",
                         "{\"reason\":\"Partial payout agreed with the claimant\",\"payoutAmount\":" + payout + "," + EVIDENCE + "}"))
                 .andExpect(status().isOk())

@@ -20,7 +20,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /** Care Cash benefit engine (specification section 07 and its required calculation tests). */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-carecash;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-carecash")
 @AutoConfigureMockMvc
 class CareCashApiTest {
 

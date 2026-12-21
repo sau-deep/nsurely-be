@@ -20,7 +20,7 @@ import org.springframework.test.web.servlet.MvcResult;
 
 /** NS-API-001: status codes by kind of failure; every error carries a code, message, fieldErrors and correlationId. */
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:nsure-error-contract;DB_CLOSE_DELAY=-1",
+        "spring.datasource.url=jdbc:h2:mem:nsure-error-contract",
         "nsure.rate-limit.sign-in-per-15-minutes=3"})
 @AutoConfigureMockMvc
 class ErrorContractApiTest {

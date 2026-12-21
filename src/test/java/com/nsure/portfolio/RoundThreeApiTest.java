@@ -26,7 +26,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * calculation tester (SH03 workspace), wording applicability, scheduling and rejection (NS-SH09A-001) and the
  * reconciliation cut-off (NS-SH13-004).
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-round-three;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-round-three")
 @AutoConfigureMockMvc
 class RoundThreeApiTest {
 

@@ -30,7 +30,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * precedence and prohibited overrides, versioned terms approved by a second person, category factors, cap and
  * cessation, dated category versions and amendment impact.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-group-plan;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-group-plan")
 @AutoConfigureMockMvc
 class GroupPlanApiTest {
 
