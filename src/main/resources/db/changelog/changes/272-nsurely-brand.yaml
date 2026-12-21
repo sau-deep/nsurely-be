@@ -1,0 +1,30 @@
+databaseChangeLog:
+  - changeSet:
+      id: 272-nsurely-brand
+      author: nsurely
+      comment: Version the installation's original system templates and rebrand the three seeded fund names.
+      changes:
+        - sql:
+            sql: |
+              INSERT INTO com_template
+                (code, event_type, channel, audience, version, subject, body, status, created_by, created_at,
+                 approved_by, approved_at, provider_status, template_language)
+              SELECT t.code, t.event_type, t.channel, t.audience, 2,
+                     REPLACE(REPLACE(t.subject, 'Nsure Life', 'nsurely'), 'Nsure ', 'nsurely '),
+                     REPLACE(REPLACE(t.body, 'Nsure Life', 'nsurely'), 'Nsure ', 'nsurely '),
+                     CASE WHEN t.channel = 'WHATSAPP' THEN 'DRAFT' ELSE 'APPROVED' END,
+                     'nsurely-installation', CURRENT_TIMESTAMP,
+                     CASE WHEN t.channel = 'WHATSAPP' THEN NULL ELSE 'system' END,
+                     CASE WHEN t.channel = 'WHATSAPP' THEN NULL ELSE CURRENT_TIMESTAMP END,
+                     CASE WHEN t.channel = 'WHATSAPP' THEN 'NOT_SUBMITTED' ELSE 'NOT_REQUIRED' END, t.template_language
+                FROM com_template t
+               WHERE t.version = 1 AND t.status = 'APPROVED' AND t.created_by = 'system'
+                 AND (t.subject LIKE '%Nsure %' OR t.body LIKE '%Nsure %')
+                 AND NOT EXISTS (SELECT 1 FROM com_template newer WHERE newer.code = t.code AND newer.version > 1);
+              UPDATE com_template SET status = 'RETIRED'
+               WHERE version = 1 AND created_by = 'system' AND status = 'APPROVED'
+                 AND code IN (SELECT code FROM (SELECT DISTINCT code FROM com_template
+                              WHERE version = 2 AND status = 'APPROVED' AND created_by = 'nsurely-installation') branded);
+              UPDATE inv_fund SET name = REPLACE(name, 'Nsure ', 'nsurely ')
+               WHERE updated_by = 'system' AND name IN ('Nsure Money Market Fund (demo)',
+                       'Nsure Balanced Fund (demo)', 'Nsure Equity Fund (demo)');

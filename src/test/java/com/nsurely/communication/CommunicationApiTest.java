@@ -280,14 +280,14 @@ class CommunicationApiTest {
     void aTemplateVersionIsApprovedByAnotherUser() throws Exception {
         mockMvc.perform(get("/communications/templates").with(signedIn("ops", "password")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[?(@.code == 'POLICY_ISSUED_EMAIL' && @.version == 1)].status").value("APPROVED"))
-                .andExpect(jsonPath("$[?(@.code == 'SERVICE_CASE_OPENED_EMAIL')].approvedBy").value("system"));
+                .andExpect(jsonPath("$[?(@.code == 'POLICY_ISSUED_EMAIL' && @.version == 2)].status").value("APPROVED"))
+                .andExpect(jsonPath("$[?(@.code == 'SERVICE_CASE_OPENED_EMAIL' && @.version == 2)].approvedBy").value("system"));
 
         String body = mockMvc.perform(json(post("/communications/templates"), "service",
                         "{\"code\":\"POLICY_ISSUED_EMAIL\",\"subject\":\"Welcome: {{policyRef}}\","
                                 + "\"body\":\"Dear {{customerName}}, policy {{policyRef}} is active. See {{portalLink}}\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.version").value(2))
+                .andExpect(jsonPath("$.version").value(3))
                 .andExpect(jsonPath("$.status").value("DRAFT"))
                 .andExpect(jsonPath("$.eventType").value("PolicyIssued"))
                 .andExpect(jsonPath("$.channel").value("EMAIL"))
@@ -334,8 +334,8 @@ class CommunicationApiTest {
                 .andExpect(jsonPath("$.status").value("APPROVED"))
                 .andExpect(jsonPath("$.approvedBy").value("ops"));
         mockMvc.perform(get("/communications/templates").with(signedIn("service", "password")))
-                .andExpect(jsonPath("$[?(@.code == 'POLICY_ISSUED_EMAIL' && @.version == 1)].status").value("RETIRED"))
-                .andExpect(jsonPath("$[?(@.code == 'POLICY_ISSUED_EMAIL' && @.version == 2)].status").value("APPROVED"));
+                .andExpect(jsonPath("$[?(@.code == 'POLICY_ISSUED_EMAIL' && @.version == 2)].status").value("RETIRED"))
+                .andExpect(jsonPath("$[?(@.code == 'POLICY_ISSUED_EMAIL' && @.version == 3)].status").value("APPROVED"));
         mockMvc.perform(post("/communications/templates/" + draft + "/approve").with(signedIn("ops", "password")))
                 .andExpect(status().isUnprocessableEntity());
 
