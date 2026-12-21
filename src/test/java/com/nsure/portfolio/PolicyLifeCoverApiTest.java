@@ -20,7 +20,7 @@ import org.springframework.test.web.servlet.MockMvc;
  * Rate-table plans price every covered life (spec 03 sections 4.2-4.3) and store a Policy Life Cover row per
  * life (R-16). Family Funeral Bronze is BWP 25,000: 2.5 times the demo's per-BWP-10,000 Boikanyo Standard rates.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-life-cover;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-life-cover")
 @AutoConfigureMockMvc
 class PolicyLifeCoverApiTest {
 

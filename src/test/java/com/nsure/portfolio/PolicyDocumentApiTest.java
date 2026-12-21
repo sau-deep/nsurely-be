@@ -21,7 +21,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** The generated policy schedule: staff with policy permissions, and customers on their own policies. */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-policy-documents;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-policy-documents")
 @AutoConfigureMockMvc
 class PolicyDocumentApiTest {
 

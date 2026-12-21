@@ -38,7 +38,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * version it was opened under (NS-SH10-001); evidence on a case waits in quarantine (NS-SH09A-004).
  */
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:nsure-service-workflow;DB_CLOSE_DELAY=-1",
+        "spring.datasource.url=jdbc:h2:mem:nsure-service-workflow",
         "nsure.service-desk.escalation-cron=-"})
 @AutoConfigureMockMvc
 @SuppressWarnings("unchecked")

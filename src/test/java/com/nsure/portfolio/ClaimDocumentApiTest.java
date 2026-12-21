@@ -25,7 +25,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 
 /** Claim evidence: customers on their own claims, staff with claim permissions, PDF/JPG/PNG up to 10 MB. */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-claim-documents;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-claim-documents")
 @AutoConfigureMockMvc
 class ClaimDocumentApiTest {
 

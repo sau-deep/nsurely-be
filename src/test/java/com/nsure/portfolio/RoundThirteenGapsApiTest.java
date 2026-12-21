@@ -30,7 +30,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * billing frequency, portfolio scope, claim benefit lines, a rider endorsement, commission splits, cover episodes
  * and a group-scheme cession.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-round13;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-round13")
 @AutoConfigureMockMvc
 class RoundThirteenGapsApiTest {
 

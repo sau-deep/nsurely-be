@@ -32,7 +32,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * (NS-GL06-003), lender update files with control totals and exceptions (NS-GL06-004), claims with payee split and
  * recovery (NS-GL06-005), and settlement refunds approved once with balanced journals (NS-GL06-006, AT-GL06-03).
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-group-credit;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-group-credit")
 @AutoConfigureMockMvc
 class GroupCreditApiTest {
 

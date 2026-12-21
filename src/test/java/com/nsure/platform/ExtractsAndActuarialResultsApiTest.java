@@ -21,7 +21,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * NS-SH08-007 / NS-SH13-006: commission and reinsurance extracts, actuarial dimensions, schema versions, run
  * parameters and correction lineage; approved actuarial results come back through a controlled, second-person import.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-extracts;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-extracts")
 @AutoConfigureMockMvc
 class ExtractsAndActuarialResultsApiTest {
 

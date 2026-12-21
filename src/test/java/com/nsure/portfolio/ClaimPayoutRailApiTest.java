@@ -25,7 +25,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * instruction is created with the approval, the bank's answers move it (and the claim) exactly once, a rejection or a
  * return leaves the claim unpaid in the payout exception queue, and an unknown outcome is reconciled before a retry.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-claim-payout-rail;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-claim-payout-rail")
 @AutoConfigureMockMvc
 class ClaimPayoutRailApiTest {
 

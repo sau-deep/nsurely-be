@@ -31,7 +31,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * related conditions, acceleration and reinstatement; lump-sum disability assessment and partial benefit; family
  * limits; income protection's limit, deferred period, TIP cessation and the waiting period.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-group-packs;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-group-packs")
 @AutoConfigureMockMvc
 class GroupBenefitPacksApiTest {
 

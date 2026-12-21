@@ -31,7 +31,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * PremiumRefunded is relayed as RefundSettled once.
  */
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:nsure-refund-payouts;DB_CLOSE_DELAY=-1",
+        "spring.datasource.url=jdbc:h2:mem:nsure-refund-payouts",
         "nsure.integration.dispatch-delay-ms=3600000"})
 @AutoConfigureMockMvc
 class RefundPayoutApiTest {

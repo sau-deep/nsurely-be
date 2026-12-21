@@ -25,7 +25,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * reason, a policy with underwriting terms needs an exclusion note, the source of the notification is kept, and the
  * decision keeps its calculation trace with an input hash.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-claim-calculation;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-claim-calculation")
 @AutoConfigureMockMvc
 class ClaimCalculationApiTest {
 

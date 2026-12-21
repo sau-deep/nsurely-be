@@ -42,7 +42,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * The controls are on by default; the shared test configuration switches them off for older tests, so they are
  * switched back on here.
  */
-@SpringBootTest(properties = {"spring.datasource.url=jdbc:h2:mem:nsure-ns05;DB_CLOSE_DELAY=-1",
+@SpringBootTest(properties = {"spring.datasource.url=jdbc:h2:mem:nsure-ns05",
         "nsure.kyc.evidence-required=true", "nsure.kyc.independent-verification=true",
         "nsure.portal.staff-set-passwords=false"})
 @AutoConfigureMockMvc

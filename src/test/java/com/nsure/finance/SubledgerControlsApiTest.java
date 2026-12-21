@@ -35,7 +35,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  */
 @SuppressWarnings("unchecked")
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:nsure-subledger-controls;DB_CLOSE_DELAY=-1",
+        "spring.datasource.url=jdbc:h2:mem:nsure-subledger-controls",
         "nsure.integration.dispatch-delay-ms=3600000"})
 @AutoConfigureMockMvc
 class SubledgerControlsApiTest {

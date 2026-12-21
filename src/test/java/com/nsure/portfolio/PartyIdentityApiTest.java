@@ -24,7 +24,7 @@ import org.springframework.test.web.servlet.ResultActions;
  * refused instead of silently creating a second party, records linked to customers by reference, and the party
  * events (PartyCreated, KycStatusChanged, PartyMerged).
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-party-identity;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-party-identity")
 @AutoConfigureMockMvc
 class PartyIdentityApiTest {
 

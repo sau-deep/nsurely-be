@@ -22,7 +22,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /** NS-IL04-006: an adult insured life's medical evidence reaches the policyholder only with that life's consent. */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-life-consent;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-life-consent")
 @AutoConfigureMockMvc
 class LifeConsentApiTest {
 

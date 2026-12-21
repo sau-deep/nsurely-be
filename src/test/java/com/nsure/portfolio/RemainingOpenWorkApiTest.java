@@ -22,7 +22,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /** Income calendar maths, mock signing and the mock IFRS 17 engine. */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-remaining;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-remaining")
 @AutoConfigureMockMvc
 class RemainingOpenWorkApiTest {
 

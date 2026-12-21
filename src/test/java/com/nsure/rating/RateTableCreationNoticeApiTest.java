@@ -41,7 +41,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Nsure 03 (UI test report 2026-12-07): NS-09 rate table creation, NS-10 notice evidence and scheduled publication,
  * NS-11 author-aware actions. Each test works on its own seeded table, so they are independent of order.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-rate-ns03;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-rate-ns03")
 @AutoConfigureMockMvc
 class RateTableCreationNoticeApiTest {
 

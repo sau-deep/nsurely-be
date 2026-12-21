@@ -39,7 +39,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *       queue, for an approver whose limit covers it.</li>
  * </ul>
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-claim-segregation;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-claim-segregation")
 @AutoConfigureMockMvc
 class ClaimSegregationApiTest {
 

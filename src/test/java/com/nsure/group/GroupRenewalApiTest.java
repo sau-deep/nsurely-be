@@ -34,7 +34,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * accepted by the sponsor with year continuity enforced, approved by a second person into next-year category
  * versions; income benefits in payment continue across it.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-group-renewal;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-group-renewal")
 @AutoConfigureMockMvc
 class GroupRenewalApiTest {
 

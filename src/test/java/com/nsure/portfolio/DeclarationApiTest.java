@@ -16,7 +16,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** Spec 01 BR-5 (OTP-verified declaration, immutable consent) and BR-6 (lock after wrong codes). */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-declaration;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-declaration")
 @AutoConfigureMockMvc
 class DeclarationApiTest {
 

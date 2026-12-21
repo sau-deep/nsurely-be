@@ -37,7 +37,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * authorised review (AT-GL04-03), and backdated changes billed as supplementary adjustments on invoiced months
  * (NS-GL05-002).
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-group-movements;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-group-movements")
 @AutoConfigureMockMvc
 class GroupMovementsApiTest {
 

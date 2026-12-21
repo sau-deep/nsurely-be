@@ -27,7 +27,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * issue need If-Match and (issue) an Idempotency-Key; the claim Evidence Pending stage; application withdrawal and
  * expiry; and audit evidence that records role, channel and the state before and after (NS-DAT-004).
  */
-@SpringBootTest(properties = {"spring.datasource.url=jdbc:h2:mem:nsure-api-contracts;DB_CLOSE_DELAY=-1",
+@SpringBootTest(properties = {"spring.datasource.url=jdbc:h2:mem:nsure-api-contracts",
         "nsure.api.require-expected-version=true"})
 @AutoConfigureMockMvc
 class ApiContractsTest {

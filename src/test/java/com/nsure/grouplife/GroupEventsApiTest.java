@@ -28,7 +28,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * MemberUnderwritingReferred and MemberCoverAuthorised; GL04 CensusBatchValidated, MemberCoverChanged and
  * CensusBatchCompleted; GL06 BorrowerCoverActivated, CreditBordereauProcessed and UnearnedPremiumRefundApproved.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-grouplife;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-grouplife")
 @AutoConfigureMockMvc
 class GroupEventsApiTest {
 

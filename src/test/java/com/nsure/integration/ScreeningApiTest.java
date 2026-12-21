@@ -24,7 +24,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 /** §11 Identity/KYC/AML: matched outcomes with evidence and expiry, pending during outages, compliance referrals. */
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:nsure-screening;DB_CLOSE_DELAY=-1",
+        "spring.datasource.url=jdbc:h2:mem:nsure-screening",
         "nsure.integration.dispatch-delay-ms=3600000",
         "nsure.integration.screening.retry-ms=3600000"})
 @AutoConfigureMockMvc

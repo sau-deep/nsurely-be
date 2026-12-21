@@ -20,7 +20,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /** IL02 Individual underwriting (NS-IL02-001..006, AT-IL02-01..03, NS-IL01-005). */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-underwriting;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-underwriting")
 @AutoConfigureMockMvc
 class UnderwritingApiTest {
 

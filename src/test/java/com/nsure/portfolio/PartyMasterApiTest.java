@@ -29,7 +29,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * delegation that stops working when it expires (NS-SH01-003, AT-SH01-03); the permission-filtered customer view
  * (NS-SH01-006).
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-party-master;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-party-master")
 @AutoConfigureMockMvc
 class PartyMasterApiTest {
 

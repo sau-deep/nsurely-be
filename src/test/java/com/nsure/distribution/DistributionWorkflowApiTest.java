@@ -40,7 +40,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @SuppressWarnings("unchecked")
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:nsure-distribution-workflow;DB_CLOSE_DELAY=-1",
+        "spring.datasource.url=jdbc:h2:mem:nsure-distribution-workflow",
         "nsure.integration.dispatch-delay-ms=3600000"})
 @AutoConfigureMockMvc
 class DistributionWorkflowApiTest {

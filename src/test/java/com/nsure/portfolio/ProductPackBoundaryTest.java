@@ -24,7 +24,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * product and Individual Credit, the waiting-period boundary (the day before and the day it ends), and a selected
  * term's cover end. Ages are age last birthday, the rule set's basis.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-product-packs;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-product-packs")
 @AutoConfigureMockMvc
 class ProductPackBoundaryTest {
 

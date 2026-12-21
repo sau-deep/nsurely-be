@@ -23,7 +23,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * The guards on the grant table itself (spec 04 §8) and the rules of IMPLEMENT_RBAC.md, exercised through the API so
  * no path around them is left untested.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-role-guards;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-role-guards")
 @AutoConfigureMockMvc
 class RoleGuardsTest {
 

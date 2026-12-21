@@ -37,7 +37,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * passes with it, and the release binds it to the plan it puts on sale. Another plan's table still fails.
  */
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:nsure-unreleased-plan-rates;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=20000",
+        "spring.datasource.url=jdbc:h2:mem:nsure-unreleased-plan-rates;LOCK_TIMEOUT=20000",
         "nsure.product.release-signoffs=true"})
 @AutoConfigureMockMvc
 class UnreleasedPlanRateTableApiTest {

@@ -30,7 +30,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * recovery through retry without losing committed events (AT-SH12-02, NS-SH12-003/005, SH12-WORKSPACE).
  */
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:nsure-integration-workspace;DB_CLOSE_DELAY=-1",
+        "spring.datasource.url=jdbc:h2:mem:nsure-integration-workspace",
         "nsure.integration.dispatch-delay-ms=3600000",
         "nsure.integration.backlog-check-ms=3600000",
         "nsure.integration.backlog-alert-minutes=0"})

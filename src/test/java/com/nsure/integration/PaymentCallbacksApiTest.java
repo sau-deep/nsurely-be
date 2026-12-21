@@ -27,7 +27,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 /** Signed payment callbacks (AT-SH12-01) and unknown provider outcomes that are re-queried, never re-sent (NS-SH12-004). */
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:nsure-payment-callbacks;DB_CLOSE_DELAY=-1",
+        "spring.datasource.url=jdbc:h2:mem:nsure-payment-callbacks",
         "nsure.integration.dispatch-delay-ms=3600000",
         "nsure.integration.unknown-requery-ms=3600000"})
 @AutoConfigureMockMvc

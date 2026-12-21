@@ -26,7 +26,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** IL03 policy administration and IL04 family administration (NS-IL03-002..006, NS-IL04-001..005, AT-IL03/IL04). */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-servicing;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-servicing")
 @AutoConfigureMockMvc
 class ServicingApiTest {
 

@@ -15,7 +15,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** NS-SH06-006: a bank confirmation is recorded only against a commission payment batch that exists. */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-bank-confirmation;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-bank-confirmation")
 @AutoConfigureMockMvc
 class BankConfirmationApiTest {
 

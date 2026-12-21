@@ -29,7 +29,7 @@ import org.springframework.test.web.servlet.MockMvc;
  * Production evidence measured in this run: an automated penetration test, an availability sample, a backup and
  * restore rehearsal, and a load sample against the agreed figures in ops/perf/agreed-load.json.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-evidence;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-evidence")
 @AutoConfigureMockMvc
 class ProductionEvidenceTest {
 

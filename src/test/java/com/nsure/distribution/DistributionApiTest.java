@@ -40,7 +40,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * business (AT-SH06-02), a transfer moves future commission (AT-SH06-03), and statements net and pay once.
  */
 @SuppressWarnings("unchecked")
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-distribution;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-distribution")
 @AutoConfigureMockMvc
 class DistributionApiTest {
 

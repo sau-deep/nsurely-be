@@ -31,7 +31,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * affected members, unpaid amounts and pending claims before a second person approves (NS-GL01-006, AT-GL01-03); a
  * scheme with contractual or financial activity is never deleted.
  */
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-group;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-group")
 @AutoConfigureMockMvc
 class SchemeLifecycleApiTest {
 

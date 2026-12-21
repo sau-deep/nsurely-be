@@ -29,7 +29,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * lands in suspense, a missing posting rule becomes a visible exception, and period close lists open items.
  */
 @SuppressWarnings("unchecked")
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-subledger;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:nsure-subledger")
 @AutoConfigureMockMvc
 class SubledgerAndIntegrationApiTest {
 

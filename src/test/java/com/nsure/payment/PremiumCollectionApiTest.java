@@ -42,7 +42,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * the provider. Each test uses its own policies.
  */
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:nsure-premium-collection-ns07;DB_CLOSE_DELAY=-1",
+        "spring.datasource.url=jdbc:h2:mem:nsure-premium-collection-ns07",
         "nsure.payments.card-gateway=SIMULATOR",
         "nsure.payments.public-base-url=http://localhost/api",
         "nsure.payments.ui-base-url=http://localhost/#",
