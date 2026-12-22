@@ -1,9 +1,14 @@
 package com.nsurely.communication;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.nsurely.common.exception.ConflictException;
 import com.nsurely.integration.live.ProviderHttp;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -106,7 +111,7 @@ public class CommunicationDispatcher {
             String error = null;
             boolean permanent = false;
             try {
-                providerId = deliver(handover.channel(), handover.contact(), handover.attempt());
+                providerId = deliver(handover);
             } catch (SimulatedProvider.ProviderException ex) {
                 error = ex.getMessage();
                 permanent = ex.permanent;
@@ -125,19 +130,36 @@ public class CommunicationDispatcher {
         return new CommunicationViews.DispatchView(processed, accepted, delivered, retrying, failed);
     }
 
-    private record Handover(String channel, String contact, int attempt) {
+    /** What the provider is given for one attempt: the message as it was rendered, not just where it goes. */
+    private record Handover(String ref, String channel, String contact, int attempt, String subject, String body,
+            String templateCode, Integer templateVersion) {
     }
 
-    /** QUEUED → SUBMITTED, committed before the provider is called. */
+    /**
+     * QUEUED → SUBMITTED, committed before the provider is called. The row is locked so a concurrent redaction of a
+     * one-time link waits for it. A message whose link was already removed is withdrawn instead of sent (SCRUM-41).
+     */
     private Handover submit(Long id) {
-        CommunicationMessage message = em.find(CommunicationMessage.class, id);
+        CommunicationMessage message = em.find(CommunicationMessage.class, id, LockModeType.PESSIMISTIC_WRITE);
         if (message == null || !CommunicationMessage.QUEUED.equals(message.getStatus())) {
             return null;
         }
+        if (message.carriesRemovedLink()) {
+            message.withdrawn("Not sent: its one-time link is no longer valid");
+            trail.changed(message, message.getLastError(), MessageEvent.SYSTEM, null, "system");
+            return null;
+        }
         message.submitted();
-        trail.changed(message, "Handed to the " + DeliveryRules.label(message.getChannel()) + " provider (attempt "
-                + message.getAttempts() + " of " + maxAttempts + ")", MessageEvent.SYSTEM, null, "system");
-        return new Handover(message.getChannel(), message.getContact(), message.getAttempts());
+        trail.changed(message, "Handed to the " + (simulated() ? "simulated " : "")
+                + DeliveryRules.label(message.getChannel()) + " provider (attempt " + message.getAttempts() + " of "
+                + maxAttempts + ")", MessageEvent.SYSTEM, null, "system");
+        return new Handover(message.getRef(), message.getChannel(), message.getContact(), message.getAttempts(),
+                message.getSubject(), message.getBody(), message.getTemplateCode(), message.getTemplateVersion());
+    }
+
+    /** No messaging provider is configured: the built-in simulation answers, and nothing leaves the system. */
+    private boolean simulated() {
+        return messagingUrl == null || messagingUrl.isBlank();
     }
 
     /**
@@ -146,13 +168,15 @@ public class CommunicationDispatcher {
      * the fallback rules in the same transaction.
      */
     private String answer(Long id, String providerId, String error, boolean permanent) {
-        CommunicationMessage message = em.find(CommunicationMessage.class, id);
+        CommunicationMessage message = em.find(CommunicationMessage.class, id, LockModeType.PESSIMISTIC_WRITE);
         if (message == null || !CommunicationMessage.SUBMITTED.equals(message.getStatus())) {
             return null;
         }
         if (providerId != null) {
             message.accepted(providerId);
-            trail.changed(message, "Accepted by the provider as " + providerId + "; not yet delivered",
+            trail.changed(message, simulated()
+                    ? "Accepted by the simulated provider as " + providerId + "; simulated, nothing was sent"
+                    : "Accepted by the provider as " + providerId + "; not yet delivered",
                     MessageEvent.PROVIDER, null, "provider");
             return message.getStatus();
         }
@@ -169,7 +193,8 @@ public class CommunicationDispatcher {
                     : ". Next attempt not before " + next.withNano(0) + "."), MessageEvent.PROVIDER, null, "provider");
         }
         log.warn("Message {} not sent: {}", message.getRef(), message.getLastError());
-        if (CommunicationMessage.FAILED.equals(message.getStatus())) {
+        // A message whose one-time link was removed meanwhile is not copied to another channel (SCRUM-41).
+        if (CommunicationMessage.FAILED.equals(message.getStatus()) && !message.carriesRemovedLink()) {
             rules.fallback(message);
         }
         return message.getStatus();
@@ -225,12 +250,40 @@ public class CommunicationDispatcher {
         return delivered;
     }
 
-    private String deliver(String channel, String contact, int attempt) {
-        if (messagingUrl == null || messagingUrl.isBlank()) {
-            return SimulatedProvider.send(channel, contact, attempt);
+    /**
+     * One attempt at the provider. The configured provider is given the rendered message itself (SCRUM-41): its
+     * reference (the same on every attempt, so the provider can post a retry once), channel, destination, attempt,
+     * subject, body and template, with the bearer token. The body may hold a one-time link, so the request is never
+     * logged and a provider without a token is not called. A provider error is a transient failure, retried with
+     * backoff.
+     */
+    private String deliver(Handover h) {
+        if (simulated()) {
+            return SimulatedProvider.send(h.channel(), h.contact(), h.attempt());
         }
-        var answer = providers.post(messagingUrl, messagingToken, java.util.Map.of("channel", channel == null ? ""
-                : channel, "destination", contact == null ? "" : contact, "attempt", attempt));
+        if (messagingToken == null || messagingToken.isBlank()) {
+            throw new SimulatedProvider.ProviderException("The messaging provider has no token"
+                    + " (nsurely.providers.messaging.token), so nothing was sent to it", false);
+        }
+        Map<String, Object> request = new LinkedHashMap<>();
+        request.put("messageRef", h.ref());
+        request.put("channel", h.channel() == null ? "" : h.channel());
+        request.put("destination", h.contact() == null ? "" : h.contact());
+        request.put("attempt", h.attempt());
+        if (h.subject() != null) {
+            request.put("subject", h.subject());
+        }
+        request.put("body", h.body() == null ? "" : h.body());
+        if (h.templateCode() != null) {
+            request.put("templateCode", h.templateCode());
+            request.put("templateVersion", h.templateVersion());
+        }
+        JsonNode answer;
+        try {
+            answer = providers.post(messagingUrl, messagingToken, request);
+        } catch (ConflictException ex) {
+            throw new SimulatedProvider.ProviderException(ex.getMessage(), false);
+        }
         String id = answer.path("providerMessageId").asText("");
         if (id.isBlank()) {
             throw new SimulatedProvider.ProviderException("The messaging provider did not accept the message", false);

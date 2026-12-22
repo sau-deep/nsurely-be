@@ -172,6 +172,25 @@ public class CommunicationMessage {
         this.updatedAt = LocalDateTime.now();
     }
 
+    /** What a removed one-time link reads as in a redacted body ({@link #redactBody}). */
+    static final String REMOVED_LINK = "token=[removed: ";
+
+    /** SCRUM-41: whether the body's one-time link was taken out, so sending it would hand over a dead link. */
+    boolean carriesRemovedLink() {
+        return body != null && body.contains(REMOVED_LINK);
+    }
+
+    /**
+     * SCRUM-41: a queued or failed message that must no longer go out (its invitation link was replaced, used or
+     * expired first). Kept as SUPPRESSED with the reason, so no retry, fallback or staff retry sends it.
+     */
+    void withdrawn(String reason) {
+        status = SUPPRESSED;
+        lastError = cut(reason, 500);
+        nextAttemptAt = null;
+        updatedAt = LocalDateTime.now();
+    }
+
     /** Who the message is for and why (NS-SH09B-007), and its purpose. */
     void recipient(String role, String basis, String purpose) {
         this.recipientRole = role;
