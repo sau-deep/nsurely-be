@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+revision=${1:?missing commit}
+digest=${2:?missing digest}
+[[ $revision =~ ^[0-9a-f]{40}$ && $digest =~ ^[0-9a-f]{64}$ ]]
+exec 9>/run/nsurely-deploy.lock
+flock -w 600 9
+cd /opt/nsurely
+jar=nsurely-be.jar
+stage=$(mktemp -d /opt/nsurely/.deploy.XXXXXXXX)
+stopped=false
+switched=false
+relock() {
+  mysql -e "ALTER USER 'nsure_migrate'@'localhost' ACCOUNT LOCK; REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'nsure_migrate'@'localhost'; GRANT SELECT, TRIGGER ON nsure_life_test.* TO 'nsure_migrate'@'localhost'"
+}
+cleanup() {
+  status=$?
+  if $stopped; then
+    relock || status=1
+    if $switched; then mv -f "$stage/previous.jar" "$jar"; fi
+    systemctl restart nsurely || status=1
+  fi
+  rm -rf "$stage"
+  exit "$status"
+}
+trap cleanup EXIT
+python3 - "$revision" "$digest" "$stage/$jar" <<'PY'
+import boto3, sys
+revision, digest, path = sys.argv[1:]
+boto3.client('s3', region_name='ap-south-1').download_file(
+    'nsurely-be-test-017820702885-ap-south-1',
+    f'releases/{revision}/{digest}.jar', path)
+PY
+echo "$digest  $stage/$jar" | sha256sum -c -
+chmod 755 "$stage"
+chmod 644 "$stage/$jar"
+ln "$jar" "$stage/previous.jar"
+stopped=true
+systemctl stop nsurely
+password=$(openssl rand -hex 24)
+printf 'NSURELY_DB_MIGRATOR_USER=nsure_migrate\nNSURELY_DB_MIGRATOR_PASSWORD=%s\n' "$password" > "$stage/migrator.env"
+mysql <<SQL
+ALTER USER 'nsure_migrate'@'localhost' IDENTIFIED BY '$password' ACCOUNT UNLOCK;
+GRANT ALL ON nsure_life_test.* TO 'nsure_migrate'@'localhost';
+SQL
+# Match the service user and isolate the migration's temporary log files.
+systemd-run --quiet --wait --collect --unit=nsurely-deploy-migration \
+  -p User=nsure-life -p PrivateTmp=yes -p WorkingDirectory=/var/lib/nsure-life \
+  -p EnvironmentFile=/etc/nsurely/app.env \
+  -p "EnvironmentFile=$stage/migrator.env" \
+  /usr/bin/java -Xmx320m -XX:+UseSerialGC -jar "$stage/$jar" --spring.profiles.active=prod,migrate
+relock
+mv "$stage/$jar" "$jar"
+switched=true
+systemctl start nsurely
+for attempt in {1..90}; do
+  if systemctl is-active --quiet nsurely && curl -fsS --max-time 3 http://localhost/api/actuator/health 2>/dev/null | python3 -c 'import sys,json; sys.exit(json.load(sys.stdin)["status"] != "UP")' 2>/dev/null; then
+    echo "$revision $digest" > "$stage/release"
+    mv "$stage/release" current-release
+    stopped=false
+    echo "Healthy release $revision ($digest)"
+    exit 0
+  fi
+  sleep 2
+done
+echo "Health check failed for $revision" >&2
+exit 1

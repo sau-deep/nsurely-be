@@ -72,3 +72,47 @@ jobs:
           NSURELY_IT_MYSQL_ADMIN_PASSWORD: root
         run: mvn -B test -Dtest='ConsentEvidenceGuard*Test' -Dsurefire.failIfNoSpecifiedTests=false
 
+
+  deploy-aws-test:
+    name: Deploy backend to AWS test
+    needs: [build, mysql-migration]
+    if: github.repository == 'sau-deep/nsurely-be' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      actions: read
+      id-token: write
+    env:
+      INSTANCE: i-05efe63ca21403d20
+      BUCKET: nsurely-be-test-017820702885-ap-south-1
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: nsurely-be-jar
+          path: release
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_TEST_DEPLOY_ROLE_ARN }}
+          aws-region: ap-south-1
+      - name: Install and verify the tested JAR
+        run: |
+          set -euo pipefail
+          jars=(release/nsurely-be-*.jar)
+          [[ ${#jars[@]} == 1 && -f ${jars[0]} ]]
+          digest=$(sha256sum "${jars[0]}" | cut -d' ' -f1)
+          aws s3 cp "${jars[0]}" "s3://$BUCKET/releases/$GITHUB_SHA/$digest.jar" --only-show-errors
+          command_id=$(aws ssm send-command --instance-ids "$INSTANCE" \
+            --document-name Nsurely-DeployBackendTest --timeout-seconds 120 \
+            --parameters "revision=$GITHUB_SHA,digest=$digest" --query Command.CommandId --output text)
+          echo "SSM command $command_id"
+          for attempt in {1..120}; do
+            if status=$(aws ssm get-command-invocation --command-id "$command_id" --instance-id "$INSTANCE" --query Status --output text); then
+              case "$status" in
+                Success) curl --retry 5 --retry-all-errors -fsS https://nsurely.diva-it.in/api/actuator/health | jq -e '.status == "UP"'; exit 0 ;;
+                Pending|InProgress|Delayed) ;;
+                *) echo "Deployment ended with $status"; exit 1 ;;
+              esac
+            fi
+            sleep 10
+          done
+          exit 1
