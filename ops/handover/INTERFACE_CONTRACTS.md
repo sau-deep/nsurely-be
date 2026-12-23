@@ -6,6 +6,7 @@ Each contracted service is reached by HTTPS with a bearer token. Until that URL 
 |---|---|---|---|
 | Card, Orange Money, MyZaka, bank transfer | `nsurely.providers.payments.url` | The charge, then a verify call | A token, then PAID, DECLINED or PENDING |
 | Email and SMS | `nsurely.otp.sender=LIVE` and `nsurely.providers.messaging.url` | Purpose, destination and the one-time code | HTTP 200 when the message is accepted |
+| Email, SMS and WhatsApp messages | `nsurely.providers.messaging.url` and `nsurely.providers.messaging.token` | `messageRef` (the same on every attempt), `channel`, `destination`, `attempt`, `subject` (email), `body` and, when a template rendered it, `templateCode` and `templateVersion`. A portal invitation's body carries its one-time activation link: the provider must not log it | `providerMessageId` when the message is accepted. Acceptance is not delivery: delivery is reported to `/integration/messaging/status` |
 | KYC and sanctions | `nsurely.providers.kyc.url` | Customer reference and name | CLEAR or HIT, plus an evidence reference |
 | Malware scanning | `nsurely.documents.scanner=LIVE` and `nsurely.providers.malware.url` | File name and content | CLEAN, INFECTED or NOT_SCANNED |
 | Corporate ledger | `nsurely.finance.gl=LIVE` and `nsurely.providers.gl.url` | Batch reference and control totals | POSTED or REJECTED, plus the ledger reference |

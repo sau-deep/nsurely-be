@@ -1287,16 +1287,34 @@ public class CommunicationService {
                 CommunicationViews.mask(message.getContact()), route.reason());
     }
 
-    /** NS-15: takes the one-time link out of an account message once it can no longer be used. */
+    /**
+     * NS-15: takes the one-time link out of an account message once it can no longer be used, and out of every
+     * fallback copy made of it on another channel. SCRUM-41: a copy that has not gone out yet (still queued, or in
+     * the failed queue) is withdrawn, so a superseded invitation is never sent. Each row is locked, so the dispatcher
+     * cannot hand it to the provider, or write its old body back, while this runs.
+     */
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public void redactAccountMessage(String messageRef, String why) {
-        if (messageRef == null) {
-            return;
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        String ref = messageRef;
+        while (ref != null && seen.add(ref)) {
+            CommunicationMessage m = em.createQuery("select m from CommunicationMessage m where m.ref = :ref",
+                            CommunicationMessage.class)
+                    .setParameter("ref", ref)
+                    .setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+                    .getResultStream().findFirst().orElse(null);
+            if (m == null) {
+                return;
+            }
+            m.redactBody(CommunicationViews.withoutSecrets(m.getBody())
+                    .replace("token=[hidden]", CommunicationMessage.REMOVED_LINK + why + "]"));
+            if (CommunicationMessage.QUEUED.equals(m.getStatus())
+                    || CommunicationMessage.FAILED.equals(m.getStatus())) {
+                m.withdrawn("Not sent: the invitation link was " + why + " before this message went out");
+                trail.changed(m, m.getLastError(), MessageEvent.SYSTEM, null, "system");
+            }
+            ref = m.getFallbackRef();
         }
-        em.createQuery("select m from CommunicationMessage m where m.ref = :ref", CommunicationMessage.class)
-                .setParameter("ref", messageRef).getResultStream().findFirst()
-                .ifPresent(m -> m.redactBody(CommunicationViews.withoutSecrets(m.getBody())
-                        .replace("token=[hidden]", "token=[removed: " + why + "]")));
     }
 
     private CustomerAccount customerByRef(String ref) {
