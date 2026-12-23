@@ -39,13 +39,16 @@ ln "$jar" "$stage/previous.jar"
 stopped=true
 systemctl stop nsurely
 password=$(openssl rand -hex 24)
-mysql -e "ALTER USER 'nsure_migrate'@'localhost' IDENTIFIED BY '$password' ACCOUNT UNLOCK; GRANT ALL ON nsure_life_test.* TO 'nsure_migrate'@'localhost'"
+printf 'NSURELY_DB_MIGRATOR_USER=nsure_migrate\nNSURELY_DB_MIGRATOR_PASSWORD=%s\n' "$password" > "$stage/migrator.env"
+mysql <<SQL
+ALTER USER 'nsure_migrate'@'localhost' IDENTIFIED BY '$password' ACCOUNT UNLOCK;
+GRANT ALL ON nsure_life_test.* TO 'nsure_migrate'@'localhost';
+SQL
 # Match the service user and isolate the migration's temporary log files.
 systemd-run --quiet --wait --collect --unit=nsurely-deploy-migration \
   -p User=nsure-life -p PrivateTmp=yes -p WorkingDirectory=/var/lib/nsure-life \
   -p EnvironmentFile=/etc/nsurely/app.env \
-  --setenv=NSURELY_DB_MIGRATOR_USER=nsure_migrate \
-  --setenv="NSURELY_DB_MIGRATOR_PASSWORD=$password" \
+  -p "EnvironmentFile=$stage/migrator.env" \
   /usr/bin/java -Xmx320m -XX:+UseSerialGC -jar "$stage/$jar" --spring.profiles.active=prod,migrate
 relock
 mv "$stage/$jar" "$jar"
