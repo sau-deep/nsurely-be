@@ -10,8 +10,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jayway.jsonpath.JsonPath;
+import com.nsurely.integration.live.ProviderHttp;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import jakarta.persistence.EntityManager;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -36,6 +38,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /**
  * SCRUM-41: a portal invitation reaches the configured messaging provider as a usable message. A fake provider stands in
@@ -85,6 +88,21 @@ class PortalInviteDeliveryApiTest {
 
     @Autowired
     private CommunicationDispatcher dispatcher;
+
+    @Autowired
+    private EntityManager em;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
+
+    @Autowired
+    private MessageTrail trail;
+
+    @Autowired
+    private DeliveryRules rules;
+
+    @Autowired
+    private ProviderHttp providers;
 
     @Test
     void theProviderReceivesTheInvitationAndTheCustomerActivatesFromIt(CapturedOutput output) throws Exception {
@@ -186,6 +204,29 @@ class PortalInviteDeliveryApiTest {
         dispatcher.dispatch();
         assertThat(receivedFor(firstRef)).isEmpty();
         List<JsonNode> sent = receivedFor(secondRef);
+        assertThat(sent).hasSize(1);
+        accept(activationToken(sent.get(0)), "chosen-by-customer-9").andExpect(status().isOk());
+    }
+
+    @Test
+    void withoutATokenTheInvitationFailsAtOnceAndStaffCanRetryItOnceConfigured() throws Exception {
+        int n = SEQ.incrementAndGet();
+        String messageRef = JsonPath.read(addCustomer(n, "qa.notoken" + n), "$.portalInvite.messageRef");
+        CommunicationDispatcher withoutToken = new CommunicationDispatcher(em, transactions, trail, rules, providers,
+                false, 2, 0, 0, "http://127.0.0.1:" + PROVIDER.getAddress().getPort() + "/messages", " ");
+
+        withoutToken.dispatch();
+
+        assertThat(messageStatus(messageRef)).isEqualTo(CommunicationMessage.FAILED);
+        assertThat(lastError(messageRef)).startsWith("Permanent:").contains("nsurely.providers.messaging.token")
+                .contains("attempt 1; not retried");
+        assertThat(receivedFor(messageRef)).isEmpty();
+
+        Long id = jdbc.queryForObject("select id from com_message where record_ref = ?", Long.class, messageRef);
+        mockMvc.perform(post("/communications/messages/" + id + "/retry").with(signedIn("admin", "password")))
+                .andExpect(status().isOk());
+        dispatcher.dispatch();
+        List<JsonNode> sent = receivedFor(messageRef);
         assertThat(sent).hasSize(1);
         accept(activationToken(sent.get(0)), "chosen-by-customer-9").andExpect(status().isOk());
     }

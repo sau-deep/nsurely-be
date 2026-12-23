@@ -254,8 +254,8 @@ public class CommunicationDispatcher {
      * One attempt at the provider. The configured provider is given the rendered message itself (SCRUM-41): its
      * reference (the same on every attempt, so the provider can post a retry once), channel, destination, attempt,
      * subject, body and template, with the bearer token. The body may hold a one-time link, so the request is never
-     * logged and a provider without a token is not called. A provider error is a transient failure, retried with
-     * backoff.
+     * logged. Without a token the provider is not called: the message goes straight to the failed queue, as no retry
+     * can fix the configuration. A provider error is a transient failure, retried with backoff.
      */
     private String deliver(Handover h) {
         if (simulated()) {
@@ -263,7 +263,7 @@ public class CommunicationDispatcher {
         }
         if (messagingToken == null || messagingToken.isBlank()) {
             throw new SimulatedProvider.ProviderException("The messaging provider has no token"
-                    + " (nsurely.providers.messaging.token), so nothing was sent to it", false);
+                    + " (nsurely.providers.messaging.token), so nothing was sent to it", true);
         }
         Map<String, Object> request = new LinkedHashMap<>();
         request.put("messageRef", h.ref());
