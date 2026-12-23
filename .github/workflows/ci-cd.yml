@@ -1,25 +1,21 @@
-# Build and test nsurely on main and pull requests.
+# Build, check and deploy only after a pull request merges into main.
 name: CI/CD
 
 on:
   pull_request:
     branches: [main]
-  push:
-    branches: [main]
-  schedule:
-    - cron: "17 3 * * 1"
-  workflow_dispatch:
+    types: [closed]
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.event.pull_request.merged && 'main' || github.run_id }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
   build:
-    if: github.event_name != 'schedule'
+    if: github.event.pull_request.merged == true
     name: Build and test
     runs-on: ubuntu-latest
     steps:
@@ -35,7 +31,6 @@ jobs:
         run: mvn -B verify
 
       - name: Keep the JAR for deployment
-        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
         with:
           name: nsurely-be-jar
@@ -47,7 +42,7 @@ jobs:
   # migrator without the trigger privilege fails the migration and the start-up guard, and that a valid setup
   # rejects UPDATE and DELETE of consent evidence. Uses throwaway schemas and accounts in the service container.
   mysql-migration:
-    if: github.event_name != 'schedule'
+    if: github.event.pull_request.merged == true
     name: MySQL 8 migration (consent evidence guard)
     runs-on: ubuntu-latest
     services:
@@ -80,7 +75,7 @@ jobs:
   deploy-aws-test:
     name: Deploy backend to AWS test
     needs: [build, mysql-migration]
-    if: github.repository == 'sau-deep/nsurely-be' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && github.event_name != 'schedule'
+    if: github.repository == 'sau-deep/nsurely-be' && github.ref == 'refs/heads/main' && github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -122,6 +117,7 @@ jobs:
           exit 1
 
   codeql:
+    if: github.event.pull_request.merged == true
     name: CodeQL (Java)
     runs-on: ubuntu-latest
     permissions:
@@ -170,6 +166,7 @@ jobs:
           retention-days: 90
 
   sbom:
+    if: github.event.pull_request.merged == true
     name: SBOM
     runs-on: ubuntu-latest
     steps:
