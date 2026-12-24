@@ -48,8 +48,9 @@ public class CommissionReconciliation {
     @Transactional(readOnly = true)
     public Map<String, Object> controls() {
         Map<String, Object> out = new LinkedHashMap<>();
+        // LINES is reserved in MySQL. Keep the existing JSON field name.
         out.put("duplicateAccruals", jdbc.queryForList("select c.receipt_ref receipt, i.record_ref intermediary,"
-                + " count(*) lines, sum(c.amount) amount from dist_commission c join dist_intermediary i"
+                + " count(*) as `lines`, sum(c.amount) amount from dist_commission c join dist_intermediary i"
                 + " on i.id = c.intermediary_id where c.line_kind = 'ACCRUAL' and c.rule_id is not null and c.receipt_ref"
                 + " is not null group by c.receipt_ref, i.record_ref having count(*) > 1"));
         out.put("unmatchedReversals", jdbc.queryForList("select o.record_ref original, o.amount amount,"
