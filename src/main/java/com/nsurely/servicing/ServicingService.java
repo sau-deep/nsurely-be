@@ -17,6 +17,7 @@ import com.nsurely.portfolio.PolicyWorkflow;
 import com.nsurely.portfolio.ReferenceNumbers;
 import com.nsurely.portfolio.WorkflowHistory;
 import com.nsurely.rating.RateTableService;
+import com.nsurely.rating.RatingBasisService;
 import com.nsurely.reinsurance.Treaty;
 import com.nsurely.security.domain.AppUser;
 import com.nsurely.security.exception.NoAuthorizationException;
@@ -106,6 +107,7 @@ public class ServicingService {
     private final WorkflowHistory history;
     private final PolicyWorkflow workflow;
     private final RateTableService rates;
+    private final RatingBasisService ratingBasis;
     private final ObjectMapper mapper;
     /** Endorsement premium adjustments are billed on the next instalment (NS-IL04-003). */
     private final com.nsurely.collections.BillingService billing;
@@ -138,7 +140,8 @@ public class ServicingService {
 
     public ServicingService(EntityManager em, PlatformSecurityContext security, Outbox outbox,
             ReferenceNumbers numbers, EvidenceChain audit, WorkflowHistory history, PolicyWorkflow workflow,
-            RateTableService rates, ObjectMapper mapper, com.nsurely.collections.BillingService billing,
+            RateTableService rates, RatingBasisService ratingBasis, ObjectMapper mapper,
+            com.nsurely.collections.BillingService billing,
             com.nsurely.portfolio.LifeConsents consents,
             org.springframework.beans.factory.ObjectProvider<com.nsurely.underwriting.UnderwritingService> underwriting,
             org.springframework.beans.factory.ObjectProvider<com.nsurely.portfolio.ClaimWorkflow> claims,
@@ -157,6 +160,7 @@ public class ServicingService {
         this.history = history;
         this.workflow = workflow;
         this.rates = rates;
+        this.ratingBasis = ratingBasis;
         this.mapper = mapper;
     }
 
@@ -1110,7 +1114,7 @@ public class ServicingService {
                 if (l.getFullName().equalsIgnoreCase(name) && dob.equals(l.getDateOfBirth())) {
                     throw new IllegalArgumentException(name + " is already covered on this policy.");
                 }
-                all.add(new RateTableService.LifeToPrice(l.getLifeType(), l.getFullName(), l.getDateOfBirth()));
+                all.add(lifeToPrice(policy, l));
             }
         }
         all.add(new RateTableService.LifeToPrice(relationship, name, dob));
@@ -2298,6 +2302,12 @@ public class ServicingService {
     private record Priced(BigDecimal base, String version, com.fasterxml.jackson.databind.node.ArrayNode lines) {
     }
 
+    private RateTableService.LifeToPrice lifeToPrice(InsurancePolicy policy, PolicyLifeCover life) {
+        // The policyholder's rating factors apply only to the main insured, never to dependants.
+        return new RateTableService.LifeToPrice(life.getLifeType(), life.getFullName(), life.getDateOfBirth(),
+                life.isMainInsured() ? ratingBasis.profile(policy.getCustomerRef()) : null);
+    }
+
     /**
      * NS-30: the authoritative price of the policy's lives on {@code plan} on the effective date, from the plan's rate
      * table where it has one (each life at its age), or its flat premium. A custom amount scales the main life's
@@ -2307,7 +2317,7 @@ public class ServicingService {
         List<PolicyLifeCover> active = lives(policy).stream().filter(PolicyLifeCover::isActiveLife).toList();
         com.fasterxml.jackson.databind.node.ArrayNode lines = mapper.createArrayNode();
         List<RateTableService.LifeToPrice> toPrice = active.stream()
-                .map(l -> new RateTableService.LifeToPrice(l.getLifeType(), l.getFullName(), l.getDateOfBirth()))
+                .map(l -> lifeToPrice(policy, l))
                 .toList();
         Optional<RateTableService.PolicyPrice> rated = active.isEmpty() || active.stream()
                 .anyMatch(l -> l.getDateOfBirth() == null) ? Optional.empty() : rates.pricePolicy(plan, toPrice, on);
