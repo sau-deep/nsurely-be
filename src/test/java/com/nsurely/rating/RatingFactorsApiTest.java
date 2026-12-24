@@ -42,19 +42,7 @@ class RatingFactorsApiTest {
         }
         LocalDate today = LocalDate.now();
         Long product = jdbc.queryForObject("select id from ins_product where name = 'Term Life'", Long.class);
-        Long tier = jdbc.queryForObject("select t.id from ins_cover_tier t where t.product_id = ? and t.name = 'Silver'",
-                Long.class, product);
-        Long self = jdbc.queryForObject("select id from relationship_type where is_self_relationship = true", Long.class);
-        jdbc.update("insert into ins_rate_table (record_ref, product_id, tier_id, active) values ('RT-09001', ?, ?, true)",
-                product, tier);
-        Long table = jdbc.queryForObject("select id from ins_rate_table where record_ref = 'RT-09001'", Long.class);
-        jdbc.update("insert into ins_rate_table_version (rate_table_id, version_no, valid_from, source, created_by, status,"
-                + " effective_from) values (?, 1, ?, 'SEED', 'actuary', 'PUBLISHED', ?)", table, today, today);
-        Long version = jdbc.queryForObject("select id from ins_rate_table_version where rate_table_id = ?", Long.class, table);
-        jdbc.update("insert into ins_rate_table_item (version_id, relationship_type_id, age_from, age_to, cover_amount,"
-                + " monthly_premium, display_order) values (?, ?, 18, 39, 500000, 300.00, 1)", version, self);
-        jdbc.update("insert into ins_rate_table_item (version_id, relationship_type_id, age_from, age_to, cover_amount,"
-                + " monthly_premium, display_order) values (?, ?, 40, 65, 500000, 600.00, 2)", version, self);
+        ratePlan(product, today, "Silver", "RT-09001", 500000, 300);
         jdbc.update("insert into ins_rating_basis (product, version_label, age_basis, effective_from, status, note,"
                 + " created_by, approved_by, approved_at) values ('Term Life', 'RB-TEST.1', 'NEAREST_BIRTHDAY', ?,"
                 + " 'APPROVED', 'Standard life: male, non-smoker, class 1', 'actuary', 'configurator', CURRENT_TIMESTAMP)",
@@ -74,6 +62,22 @@ class RatingFactorsApiTest {
                 + " values ('Electrician', 2, 'Skilled trade', true)");
         jdbc.update("insert into ins_occupation_class (occupation, occupation_class, description, active)"
                 + " values ('Accountant', 1, 'Office based', true)");
+    }
+
+    private void ratePlan(Long product, LocalDate today, String plan, String ref, int cover, int premium) {
+        Long tier = jdbc.queryForObject("select t.id from ins_cover_tier t where t.product_id = ? and t.name = ?",
+                Long.class, product, plan);
+        Long self = jdbc.queryForObject("select id from relationship_type where is_self_relationship = true", Long.class);
+        jdbc.update("insert into ins_rate_table (record_ref, product_id, tier_id, active) values (?, ?, ?, true)",
+                ref, product, tier);
+        Long table = jdbc.queryForObject("select id from ins_rate_table where record_ref = ?", Long.class, ref);
+        jdbc.update("insert into ins_rate_table_version (rate_table_id, version_no, valid_from, source, created_by, status,"
+                + " effective_from) values (?, 1, ?, 'SEED', 'actuary', 'PUBLISHED', ?)", table, today, today);
+        Long version = jdbc.queryForObject("select id from ins_rate_table_version where rate_table_id = ?", Long.class, table);
+        jdbc.update("insert into ins_rate_table_item (version_id, relationship_type_id, age_from, age_to, cover_amount,"
+                + " monthly_premium, display_order) values (?, ?, 18, 39, ?, ?, 1)", version, self, cover, premium);
+        jdbc.update("insert into ins_rate_table_item (version_id, relationship_type_id, age_from, age_to, cover_amount,"
+                + " monthly_premium, display_order) values (?, ?, 40, 65, ?, ?, 2)", version, self, cover, premium * 2);
     }
 
     @Test
@@ -144,6 +148,37 @@ class RatingFactorsApiTest {
                         Matchers.containsString("priced for a non-smoker"))))
                 .andExpect(jsonPath("$.underwritingCase.referralReasons[*]").value(Matchers.hasItem(
                         Matchers.containsString("is class 2"))));
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void coverUpgradeUsesTheMainInsuredProfileAndStillRequiresRatedFactors() throws Exception {
+        Long product = jdbc.queryForObject("select id from ins_product where name = 'Term Life'", Long.class);
+        ratePlan(product, LocalDate.now(), "Bronze", "RT-09002", 250000, 150);
+        String customer = customer("Rated Upgrade", 33);
+        mockMvc.perform(json(put("/rating/profiles/" + customer),
+                        "{\"gender\":\"FEMALE\",\"tobaccoUser\":true,\"occupation\":\"Electrician\"}"))
+                .andExpect(status().isOk());
+        String policy = JsonPath.read(mockMvc.perform(json(post("/portfolio/policies"),
+                        "{\"customerRef\":\"" + customer + "\",\"product\":\"Term Life\",\"tier\":\"Bronze\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.id");
+        mockMvc.perform(json(post("/portfolio/policies/" + policy + "/payments"),
+                        com.nsurely.testsupport.Payments.staff(mockMvc, policy, "admin", "Bank EFT"))
+                        .header(com.nsurely.testsupport.Payments.KEY, com.nsurely.testsupport.Payments.key()))
+                .andExpect(status().isOk());
+        jdbc.update("delete from ins_rating_profile where customer_ref = ?", customer);
+        String preview = "/servicing/policies/" + policy + "/endorsements/preview";
+        String change = "{\"type\":\"SUM_ASSURED\",\"tier\":\"Silver\",\"reason\":\"Upgrade cover\"}";
+        mockMvc.perform(json(post(preview), change))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.message").value(Matchers.containsString("gender, tobacco use, occupation")));
+        mockMvc.perform(json(put("/rating/profiles/" + customer),
+                        "{\"gender\":\"FEMALE\",\"tobaccoUser\":true,\"occupation\":\"Electrician\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(json(post(preview), change))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.newPremium").value(490.88))
+                .andExpect(jsonPath("$.newSumAssured").value(500000));
     }
 
     private String customer(String name, int age) throws Exception {
