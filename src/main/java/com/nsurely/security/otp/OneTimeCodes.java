@@ -53,7 +53,7 @@ public class OneTimeCodes {
         PAYMENT_DETAIL_CHANGE
     }
 
-    /** The demonstration code. Accepted only while a dev or demo profile is active and prod is not. */
+    /** The demonstration code. For dev/demo and explicitly enabled AWS test sign-in. */
     public static final String DEMO_CODE = "123456";
 
     static final Profiles DEMO_CODE_PROFILES = Profiles.of("(dev | demo) & !prod");
@@ -63,7 +63,7 @@ public class OneTimeCodes {
         return environment.acceptsProfiles(DEMO_CODE_PROFILES);
     }
 
-    /** A challenge to answer. {@code demoCode} is set only in a dev or demo installation. */
+    /** A challenge to answer. {@code demoCode} is set only for a simulated challenge. */
     public record Issued(String challenge, LocalDateTime expiresAt, int attemptsAllowed, String demoCode) {
     }
 
@@ -73,6 +73,7 @@ public class OneTimeCodes {
     private final EntityManager em;
     private final ObjectProvider<OneTimeCodeSender> senders;
     private final boolean demoCode;
+    private final boolean testLoginCode;
     private final Duration ttl;
     private final int maxAttempts;
     private final AttemptCounters counters;
@@ -95,6 +96,10 @@ public class OneTimeCodes {
         this.accountRequests = accountRequests;
         this.senders = senders;
         this.demoCode = environment.acceptsProfiles(DEMO_CODE_PROFILES);
+        this.testLoginCode = "true".equals(environment.getProperty("NSURELY_TEST_LOGIN_OTP"))
+                && "test".equals(environment.getProperty("nsurely.insurer.environment"))
+                && "MOCK".equals(environment.getProperty("nsurely.otp.sender"))
+                && "https://nsurely.diva-it.in/api".equals(environment.getProperty("nsurely.payments.public-base-url"));
         this.ttl = Duration.ofMinutes(ttlMinutes);
         this.maxAttempts = maxAttempts;
         if (demoCode) {
@@ -124,7 +129,9 @@ public class OneTimeCodes {
         }
         requests.count(LocalDateTime.now());
         String code;
-        if (demoCode) {
+        // AWS test sign-in only. Recovery and contact verification retain their normal delivery.
+        boolean fixedCode = demoCode || (testLoginCode && purpose == Purpose.STAFF_SIGN_IN);
+        if (fixedCode) {
             code = DEMO_CODE;
         } else {
             OneTimeCodeSender sender = senders.getIfUnique();
@@ -163,7 +170,7 @@ public class OneTimeCodes {
         LocalDateTime expires = now.plus(ttl);
         em.persist(new OneTimeCode(purpose.name(), sha256(challenge), subject, codeHash(challenge, code), now, expires,
                 maxAttempts));
-        return new Issued(challenge, expires, maxAttempts, demoCode ? DEMO_CODE : null);
+        return new Issued(challenge, expires, maxAttempts, fixedCode ? DEMO_CODE : null);
     }
 
     /**
