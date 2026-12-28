@@ -38,7 +38,7 @@ const indented = sql.split('\n').map((l) => '              ' + l).join('\n');
 const yaml = `databaseChangeLog:
   - changeSet:
       id: 250-partial-closures
-      author: nsure
+      author: nsurely
       changes:
         - createTable:
             tableName: ops_promotion

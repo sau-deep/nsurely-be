@@ -1,18 +1,18 @@
 # The one service, when it is run with real credentials. Nothing defaults.
 spring:
   datasource:
-    url: ${NSURE_DB_URL}
-    username: ${NSURE_DB_USER}
-    password: ${NSURE_DB_PASSWORD}
+    url: ${NSURELY_DB_URL}
+    username: ${NSURELY_DB_USER}
+    password: ${NSURELY_DB_PASSWORD}
   liquibase:
     # The runtime account has no DDL rights; the migrate job applies schema changes before deployment.
     enabled: false
 
-nsure:
+nsurely:
   insurer:
-    code: ${NSURE_INSURER_CODE}
-    environment: ${NSURE_ENVIRONMENT}
-    display-name: ${NSURE_INSURER_NAME}
+    code: ${NSURELY_INSURER_CODE}
+    environment: ${NSURELY_ENVIRONMENT}
+    display-name: ${NSURELY_INSURER_NAME}
     # Identity is bound by provisioning (the migrate job), never by an application that happens to start first.
     bind-on-first-start: false
   # Declaration codes go out through the messaging provider only; never in an API response.
@@ -20,48 +20,48 @@ nsure:
     expose-otp: false
   # No messaging provider until one is configured. The demo sender must not answer production sign-up.
   otp:
-    sender: ${NSURE_OTP_SENDER:NONE}
+    sender: ${NSURELY_OTP_SENDER:NONE}
   payments:
     # Demonstration installations only. true lets the mock and the hosted-checkout simulator confirm payments, and
     # activate cover, exactly as in development; start-up logs a warning. Never on a live installation: no money is
     # received. Off (the default): Orange Money, MyZaka, Bank EFT and Card have no real provider yet and are refused.
     # Staff-recorded receipts work either way.
-    demo: ${NSURE_DEMO_PAYMENTS:false}
+    demo: ${NSURELY_DEMO_PAYMENTS:false}
     # Card payments go to the configured provider. Unset: NONE (refused), or SIMULATOR with demo payments on.
     # SIMULATOR and MOCK confirm money nobody paid, so they stop start-up unless demo payments are on.
-    card-gateway: ${NSURE_CARD_GATEWAY:}
-    public-base-url: ${NSURE_PUBLIC_BASE_URL}
-    ui-base-url: ${NSURE_UI_BASE_URL}
+    card-gateway: ${NSURELY_CARD_GATEWAY:}
+    public-base-url: ${NSURELY_PUBLIC_BASE_URL}
+    ui-base-url: ${NSURELY_UI_BASE_URL}
   integration:
     # No simulated bank or wallet confirms money in a shared environment: unconfirmed receipts wait in suspense.
     provider-simulator: false
   # Contracted providers. Empty until the insurer sets the URL and token; the embedded profile supplies them locally.
   providers:
     payments:
-      url: ${NSURE_PAYMENTS_URL:}
-      token: ${NSURE_PAYMENTS_TOKEN:}
+      url: ${NSURELY_PAYMENTS_URL:}
+      token: ${NSURELY_PAYMENTS_TOKEN:}
     messaging:
-      url: ${NSURE_MESSAGING_URL:}
-      token: ${NSURE_MESSAGING_TOKEN:}
+      url: ${NSURELY_MESSAGING_URL:}
+      token: ${NSURELY_MESSAGING_TOKEN:}
     malware:
-      url: ${NSURE_MALWARE_URL:}
-      token: ${NSURE_MALWARE_TOKEN:}
+      url: ${NSURELY_MALWARE_URL:}
+      token: ${NSURELY_MALWARE_TOKEN:}
     kyc:
-      url: ${NSURE_KYC_URL:}
-      token: ${NSURE_KYC_TOKEN:}
+      url: ${NSURELY_KYC_URL:}
+      token: ${NSURELY_KYC_TOKEN:}
     gl:
-      url: ${NSURE_GL_URL:}
-      token: ${NSURE_GL_TOKEN:}
+      url: ${NSURELY_GL_URL:}
+      token: ${NSURELY_GL_TOKEN:}
     reinsurer:
-      url: ${NSURE_REINSURER_URL:}
-      token: ${NSURE_REINSURER_TOKEN:}
+      url: ${NSURELY_REINSURER_URL:}
+      token: ${NSURELY_REINSURER_TOKEN:}
     ocr:
-      url: ${NSURE_OCR_URL:}
-      token: ${NSURE_OCR_TOKEN:}
+      url: ${NSURELY_OCR_URL:}
+      token: ${NSURELY_OCR_TOKEN:}
     sign:
-      url: ${NSURE_SIGN_URL:}
-      token: ${NSURE_SIGN_TOKEN:}
+      url: ${NSURELY_SIGN_URL:}
+      token: ${NSURELY_SIGN_TOKEN:}
     monitoring:
-      url: ${NSURE_MONITORING_URL:}
-      token: ${NSURE_MONITORING_TOKEN:}
+      url: ${NSURELY_MONITORING_URL:}
+      token: ${NSURELY_MONITORING_TOKEN:}
 

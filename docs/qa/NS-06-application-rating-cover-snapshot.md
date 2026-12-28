@@ -1,6 +1,6 @@
-# Nsure 06: application rating, underwriting and a consistent cover snapshot
+# nsurely 06: application rating, underwriting and a consistent cover snapshot
 
-This covers findings NS-16, NS-17, NS-18 and NS-19 from `Nsure_UI_Test_Report_2026-12-07` (tested BE b708f9f / FE
+This covers findings NS-16, NS-17, NS-18 and NS-19 from `nsurely_UI_Test_Report_2026-12-07` (tested BE b708f9f / FE
 054063a). It is sequence 06 of 10 and is in demo/QA scope only, with no production changes. The server enforces every
 rule. The screens show the stored quote and submit it by reference and version. Jobs never bypass authorization, and
 nothing is approved automatically. Issued contracts are never rewritten: a mismatch is flagged and listed.
@@ -129,7 +129,7 @@ With the control off, `ns16_…` fails: the new application is "Ready to issue".
 - **Benefits.** The quote trace's benefits are the product's approved BENEFIT wording titles in force on the pricing
   date (Family Funeral: "Funeral benefit"). The trace also gets `planDescription` and `plan {tierId, name, cover}`.
 - **Submission.** An application on a quote must name `quoteVersion` (422 otherwise;
-  `nsure.new-business.quote-version-required`). It is refused with 409 when:
+  `nsurely.new-business.quote-version-required`). It is refused with 409 when:
   - the version was replaced ("… was replaced by version 2. Review the revised offer…");
   - the quote was already taken up;
   - a product, plan or premium sent beside it differs from the quote ("premium 15 (quoted 25.00)").
@@ -159,9 +159,9 @@ With the control off, `ns16_…` fails: the new application is "Ready to issue".
 | Item | Default | Purpose |
 | --- | --- | --- |
 | `264-application-rating-cover-snapshot.yaml` | n/a | `uw_case.approach varchar(20)`, `uw_case.config_ref varchar(30)` (nullable; existing cases read as RULES and are re-checked against the current configuration at issue) |
-| `nsure.underwriting.honour-product-approach` (`NSURE_UW_HONOUR_PRODUCT_APPROACH`) | true | NS-16 manual review routing and issue gate |
-| `nsure.new-business.quote-version-required` (`NSURE_QUOTE_VERSION_REQUIRED`) | true | NS-19 explicit quote version at submission |
-| `nsure.quotes.require-consistent-cover` (`NSURE_QUOTES_REQUIRE_CONSISTENT_COVER`) | true | NS-18 one sum assured across plan, rates, quote and life snapshot |
+| `nsurely.underwriting.honour-product-approach` (`NSURELY_UW_HONOUR_PRODUCT_APPROACH`) | true | NS-16 manual review routing and issue gate |
+| `nsurely.new-business.quote-version-required` (`NSURELY_QUOTE_VERSION_REQUIRED`) | true | NS-19 explicit quote version at submission |
+| `nsurely.quotes.require-consistent-cover` (`NSURELY_QUOTES_REQUIRE_CONSISTENT_COVER`) | true | NS-18 one sum assured across plan, rates, quote and life snapshot |
 
 ## QA steps on the updated build
 

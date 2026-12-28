@@ -1,11 +1,11 @@
-# Nsure 02: product release integrity and catalogue versioning
+# nsurely 02: product release integrity and catalogue versioning
 
-This covers findings NS-02, NS-04, NS-05, NS-06, NS-07 and NS-08 from `Nsure_UI_Test_Report_2026-12-07` (tested BE
-b708f9f / FE 054063a). It is sequence 02 of 10 and builds on Nsure 01 (NS-03, release sign-offs), so the backend
+This covers findings NS-02, NS-04, NS-05, NS-06, NS-07 and NS-08 from `nsurely_UI_Test_Report_2026-12-07` (tested BE
+b708f9f / FE 054063a). It is sequence 02 of 10 and builds on nsurely 01 (NS-03, release sign-offs), so the backend
 branch is stacked on `ns-01-release-signoffs`. Scope is demo/QA only, with no production changes. Every rule is
 enforced on the server. The frontend shows what the server answers, and its checks only warn earlier.
 
-Repositories: backend `sau-deep/nsure-be` (branch `ns-02-release-integrity`), frontend `TechBulls-Sais/Nsure-fe`
+Repositories: backend `sau-deep/nsurely-be` (branch `ns-02-release-integrity`), frontend `TechBulls-Sais/nsurely-fe`
 (branch `ns-02-release-integrity`).
 
 ## Contract for the next tickets (SCRUM-8 rate tables, SCRUM-9 commission)
@@ -154,7 +154,7 @@ priced for 25,000.
   - `prod_plan_revision`, backfilled with revision 1 of every plan, including its rate table and version;
   - `prod_plan_impact_review`;
   - `ins_product_config.lock_version`.
-- No new properties. Sign-offs stay controlled by `nsure.product.release-signoffs` (Nsure 01).
+- No new properties. Sign-offs stay controlled by `nsurely.product.release-signoffs` (nsurely 01).
 - A configuration that was Approved before this migration has no `planChange` in its frozen manifest. Its
   activation reports that the manifest changed, so it must be returned to draft and approved again.
 

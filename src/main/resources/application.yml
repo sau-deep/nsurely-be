@@ -1,18 +1,18 @@
 # One installation serves exactly one insurer (docs/INSURER_DEPLOYMENT_PLAN.md). Everything insurer- or
-# environment-specific comes from NSURE_* environment variables; the defaults below are the local developer
-# installation (database nsure, user nsure/nsure, dev login admin/password). Shared environments run with the
+# environment-specific comes from NSURELY_* environment variables; the defaults below are the local developer
+# installation (database nsurely, user nsurely/nsurely, dev login admin/password). Shared environments run with the
 # prod profile (application-prod.yml), which has no defaults for credentials.
 spring:
   application:
-    name: nsure-be
+    name: nsurely-be
   profiles:
     # A run with no profile chosen is "dev". Shared environments choose "prod" (application-prod.yml). The fixed
     # one-time code 123456 is accepted only in the dev or demo profile, and never when prod is active (OneTimeCodes).
     default: dev,embedded
   datasource:
-    url: ${NSURE_DB_URL:jdbc:mysql://127.0.0.1:3306/nsure?sslMode=REQUIRED&serverTimezone=UTC&characterEncoding=UTF-8}
-    username: ${NSURE_DB_USER:nsure}
-    password: ${NSURE_DB_PASSWORD:nsure}
+    url: ${NSURELY_DB_URL:jdbc:mysql://127.0.0.1:3306/nsurely?sslMode=REQUIRED&serverTimezone=UTC&characterEncoding=UTF-8}
+    username: ${NSURELY_DB_USER:nsurely}
+    password: ${NSURELY_DB_PASSWORD:nsurely}
   jpa:
     open-in-view: false
     hibernate:
@@ -27,9 +27,9 @@ spring:
   liquibase:
     change-log: classpath:db/changelog/db.changelog-master.yaml
     # Local development migrates on startup. Production runs the separate migrate job instead (guide §8).
-    enabled: ${NSURE_LIQUIBASE_ENABLED:true}
+    enabled: ${NSURELY_LIQUIBASE_ENABLED:true}
     # Empty runs every changeset; production uses "!demo" to skip demonstration seed data.
-    contexts: ${NSURE_LIQUIBASE_CONTEXTS:}
+    contexts: ${NSURELY_LIQUIBASE_CONTEXTS:}
   jackson:
     time-zone: UTC
     serialization:
@@ -42,7 +42,7 @@ spring:
 
 server:
   # 8091, not 8080: MIPAS runs on 8080 on the same machine.
-  port: ${NSURE_PORT:8091}
+  port: ${NSURELY_PORT:8091}
   tomcat:
     # Read an oversized upload to the end so the client gets the 413 message, not a reset connection.
     max-swallow-size: 20MB
@@ -50,80 +50,80 @@ server:
     include-message: never
     include-binding-errors: never
 
-nsure:
+nsurely:
   # Browser sessions (NS-SH11-001): ended after this long without use, and at most this long after sign-in.
   auth:
-    session-idle-minutes: ${NSURE_SESSION_IDLE_MINUTES:30}
-    session-max-hours: ${NSURE_SESSION_MAX_HOURS:12}
+    session-idle-minutes: ${NSURELY_SESSION_IDLE_MINUTES:30}
+    session-max-hours: ${NSURELY_SESSION_MAX_HOURS:12}
   integration:
     # Simulated banks and wallets answer payment status queries (NS-SH04-004); off in shared environments.
     provider-simulator: true
     # NS-SH12-002: outbound partner webhooks are POSTed here, signed; by default the built-in mock partner receiver.
-    webhook-url: ${NSURE_WEBHOOK_URL:http://localhost:${server.port}/public/mock-partner/webhooks}
+    webhook-url: ${NSURELY_WEBHOOK_URL:http://localhost:${server.port}/public/mock-partner/webhooks}
     # NS-SH12-002: AES-256-GCM key for encrypted batch files (base64, 32 bytes) from the secret store; demo key here.
-    batch-file-key: ${NSURE_BATCH_FILE_KEY:REVNTy1PTkxZLWJhdGNoLWZpbGUta2V5LTMyYnl0ZXM=}
+    batch-file-key: ${NSURELY_BATCH_FILE_KEY:REVNTy1PTkxZLWJhdGNoLWZpbGUta2V5LTMyYnl0ZXM=}
   # The insurer this installation belongs to. Bound to the database on first start (deployment_identity) and
   # checked on every start and before every migration, so this backend can never run against another insurer's data.
   insurer:
-    code: ${NSURE_INSURER_CODE:local-dev}
-    environment: ${NSURE_ENVIRONMENT:dev}
-    display-name: ${NSURE_INSURER_NAME:Nsure Life (local)}
-    legal-name: ${NSURE_INSURER_LEGAL_NAME:Nsure Life development installation}
-    currency: ${NSURE_CURRENCY:BWP}
-    timezone: ${NSURE_TIMEZONE:Africa/Gaborone}
-    locale: ${NSURE_LOCALE:en-BW}
-    support-email: ${NSURE_SUPPORT_EMAIL:support@nsure.local}
-    support-phone: ${NSURE_SUPPORT_PHONE:+267 390 0000}
-    primary-color: ${NSURE_PRIMARY_COLOR:#4e6c39}
-    logo-url: ${NSURE_LOGO_URL:}
+    code: ${NSURELY_INSURER_CODE:local-dev}
+    environment: ${NSURELY_ENVIRONMENT:dev}
+    display-name: ${NSURELY_INSURER_NAME:nsurely (local)}
+    legal-name: ${NSURELY_INSURER_LEGAL_NAME:nsurely development installation}
+    currency: ${NSURELY_CURRENCY:BWP}
+    timezone: ${NSURELY_TIMEZONE:Africa/Gaborone}
+    locale: ${NSURELY_LOCALE:en-BW}
+    support-email: ${NSURELY_SUPPORT_EMAIL:support@nsurely.local}
+    support-phone: ${NSURELY_SUPPORT_PHONE:+267 390 0000}
+    primary-color: ${NSURELY_PRIMARY_COLOR:#4e6c39}
+    logo-url: ${NSURELY_LOGO_URL:}
     # First start on an empty database records this identity. Production provisions it explicitly (false).
-    bind-on-first-start: ${NSURE_BIND_ON_FIRST_START:true}
+    bind-on-first-start: ${NSURELY_BIND_ON_FIRST_START:true}
   # One-time codes for customer sign-up and staff/partner sign-in: one per request, expiring, attempt-limited.
   # Outside dev/demo they are random and need a messaging provider (OneTimeCodeSender); without one, both are refused.
   one-time-codes:
-    ttl-minutes: ${NSURE_ONE_TIME_CODE_TTL_MINUTES:5}
-    max-attempts: ${NSURE_ONE_TIME_CODE_MAX_ATTEMPTS:5}
+    ttl-minutes: ${NSURELY_ONE_TIME_CODE_TTL_MINUTES:5}
+    max-attempts: ${NSURELY_ONE_TIME_CODE_MAX_ATTEMPTS:5}
   # Optional first administrator for a clean installation, created only while no enabled Super Admin exists. A
   # production installation has no default administrator (migration 079), so it needs these on first start.
   bootstrap:
-    admin-username: ${NSURE_BOOTSTRAP_ADMIN_USERNAME:}
-    admin-password: ${NSURE_BOOTSTRAP_ADMIN_PASSWORD:}
+    admin-username: ${NSURELY_BOOTSTRAP_ADMIN_USERNAME:}
+    admin-password: ${NSURELY_BOOTSTRAP_ADMIN_PASSWORD:}
   maker-checker:
     same-user-allowed: false
     # Creating a user with access waits for a second person (CHECKER_CREATE_USER). While nobody but the maker could
     # approve it (a fresh installation's first administrator), it is applied at once, recorded and alerted, so the
     # first administrator can create the second one. False leaves such a request waiting.
-    sole-checker-bootstrap: ${NSURE_SOLE_CHECKER_BOOTSTRAP:true}
+    sole-checker-bootstrap: ${NSURELY_SOLE_CHECKER_BOOTSTRAP:true}
   audit:
     max-payload-chars: 8000
     # NS-SH11-005: audit evidence is kept this many years from when it was recorded (demo default; insurer policy).
-    retention-years: ${NSURE_AUDIT_RETENTION_YEARS:10}
+    retention-years: ${NSURELY_AUDIT_RETENTION_YEARS:10}
   # NS-IL05-004: lender balance files carry recordCount and controlTotal, checked before any row is applied. Optional
   # until the lender interface agreement makes them mandatory (then set true).
   credit:
-    require-file-controls: ${NSURE_CREDIT_REQUIRE_FILE_CONTROLS:false}
+    require-file-controls: ${NSURELY_CREDIT_REQUIRE_FILE_CONTROLS:false}
   # Where claim and policy documents are kept, one folder per reference (data/ is git-ignored).
   # NS-SH11-001: MOCK delivers one-time codes into the mock provider outbox (int_mock_message) outside dev/demo, standing
   # in for the insurer's SMS/e-mail provider; NONE refuses code-based steps until a provider is connected.
   otp:
-    sender: ${NSURE_OTP_SENDER:MOCK}
+    sender: ${NSURELY_OTP_SENDER:MOCK}
   # NS-SH11-001: MOCK enables the stand-in identity provider (never in the prod profile) for federated staff sign-in.
   idp:
-    mode: ${NSURE_IDP_MODE:MOCK}
-    client-secret: ${NSURE_IDP_CLIENT_SECRET:DEMO-ONLY-mock-idp-client-secret}
+    mode: ${NSURELY_IDP_MODE:MOCK}
+    client-secret: ${NSURELY_IDP_CLIENT_SECRET:DEMO-ONLY-mock-idp-client-secret}
   documents:
-    dir: ${NSURE_DOCUMENTS_DIR:data/documents}
+    dir: ${NSURELY_DOCUMENTS_DIR:data/documents}
     # NS-SH09A-004: MOCK is the built-in dummy malware engine (signatures and file-structure checks) that stands in for
     # the vendor scanner until one is contracted; NONE leaves every upload for manual release.
-    scanner: ${NSURE_DOCUMENT_SCANNER:MOCK}
+    scanner: ${NSURELY_DOCUMENT_SCANNER:MOCK}
     # FR-157 / §15: MOCK is the built-in dummy OCR/extraction engine; replace with the selected vendor adapter (D12/D15).
-    ocr: ${NSURE_DOCUMENT_OCR:MOCK}
+    ocr: ${NSURELY_DOCUMENT_OCR:MOCK}
     # NS-SH09A-006 / NS-SH11-004: AES-256-GCM encryption at rest. Keys are id:base64(32 bytes), comma separated, from
     # the insurer's secret store; keep retired keys listed until /ops/documents/re-encrypt has moved every file.
     # Empty (local demo) stores plain files.
     encryption:
-      keys: ${NSURE_DOCUMENT_KEYS:}
-      active-key: ${NSURE_DOCUMENT_ACTIVE_KEY:}
+      keys: ${NSURELY_DOCUMENT_KEYS:}
+      active-key: ${NSURELY_DOCUMENT_ACTIVE_KEY:}
   # Money modules (SH04, SH06, SH07, SH08). These are DEMO DEFAULTS standing in for insurer decisions D02, D07-D10
   # and D12; change them here (or with the environment) once the insurer approves its own values.
   collections:
@@ -156,29 +156,29 @@ nsure:
   # NS-UX-003: business dates (due dates, ages, event dates, "today" in every rule) are in the insurer's time zone,
   # not the server clock's; recorded-at timestamps stay on the server clock (UTC in production).
   business:
-    time-zone: ${NSURE_BUSINESS_TIME_ZONE:${nsure.insurer.timezone}}
+    time-zone: ${NSURELY_BUSINESS_TIME_ZONE:${nsurely.insurer.timezone}}
   # §10 command contracts: claim approval and issue must carry If-Match (the version read) and issue an
   # Idempotency-Key; a request without them is refused 428 PRECONDITION_REQUIRED.
   api:
-    require-expected-version: ${NSURE_REQUIRE_EXPECTED_VERSION:true}
-  # Individual new business (Nsure Life NS-IL01-003/005/006). Every policy is issued from an application the
+    require-expected-version: ${NSURELY_REQUIRE_EXPECTED_VERSION:true}
+  # Individual new business (nsurely NS-IL01-003/005/006). Every policy is issued from an application the
   # underwriting rules or an underwriter cleared, and a portal purchase answers the product's disclosure questions.
   # (The code defaults allow direct issue and question-less purchases only for legacy data loads and older tests.)
   new-business:
     # §09-APPLICATION: an open application with no status change for this many days expires (demo default).
-    application-validity-days: ${NSURE_APPLICATION_VALIDITY_DAYS:90}
-    direct-issue-enabled: ${NSURE_DIRECT_ISSUE_ENABLED:false}
-    portal-disclosures-required: ${NSURE_PORTAL_DISCLOSURES_REQUIRED:true}
+    application-validity-days: ${NSURELY_APPLICATION_VALIDITY_DAYS:90}
+    direct-issue-enabled: ${NSURELY_DIRECT_ISSUE_ENABLED:false}
+    portal-disclosures-required: ${NSURELY_PORTAL_DISCLOSURES_REQUIRED:true}
     # NS-19: an application submitted on a stored quote names the version the applicant reviewed; a replaced
     # version is refused (409), never swapped for the newer price.
-    quote-version-required: ${NSURE_QUOTE_VERSION_REQUIRED:true}
+    quote-version-required: ${NSURELY_QUOTE_VERSION_REQUIRED:true}
   # NS-17/18: a rate-table plan whose main insured is priced for another cover than the plan's is not quoted or
   # issued, so a policy, its covered life and a claim always carry one sum assured.
   quotes:
-    require-consistent-cover: ${NSURE_QUOTES_REQUIRE_CONSISTENT_COVER:true}
+    require-consistent-cover: ${NSURELY_QUOTES_REQUIRE_CONSISTENT_COVER:true}
   # NS-16: a product configuration set to "Manual review" refers every application to an underwriter.
   underwriting:
-    honour-product-approach: ${NSURE_UW_HONOUR_PRODUCT_APPROACH:true}
+    honour-product-approach: ${NSURELY_UW_HONOUR_PRODUCT_APPROACH:true}
 
 management:
   endpoints:

@@ -1,0 +1,42 @@
+databaseChangeLog:
+  # NS-34 (SCRUM-15): consent evidence must be immutable in the database, not just in the entity. 051 created the
+  # UPDATE/DELETE guards with failOnError: false, so a migrator without the privilege to create triggers (stock MySQL 8
+  # has binary logging on, which then also needs SUPER or log_bin_trust_function_creators=1) skipped them silently.
+  # 051 is left as it was (its checksum is applied on existing databases). These forward changesets create each guard
+  # that is still missing and FAIL the migration when they cannot: the migrate job stops with MySQL's reason instead
+  # of leaving editable evidence. Where 051 did create a guard, its changeset is marked ran and changes nothing.
+  # ConsentEvidenceGuard checks the same two triggers at every start. Privileges: docs/CONSENT_EVIDENCE_GUARD.md.
+  - changeSet:
+      id: 269-consent-evidence-guard-update
+      author: nsure
+      dbms: mysql
+      preConditions:
+        - onFail: MARK_RAN
+        - sqlCheck:
+            expectedResult: 0
+            sql: >-
+              SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = DATABASE()
+              AND TRIGGER_NAME = 'trg_consent_log_no_update'
+      changes:
+        - sql:
+            splitStatements: false
+            sql: >-
+              CREATE TRIGGER trg_consent_log_no_update BEFORE UPDATE ON declaration_consent_log FOR EACH ROW
+              SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'declaration_consent_log is immutable evidence'
+  - changeSet:
+      id: 269-consent-evidence-guard-delete
+      author: nsure
+      dbms: mysql
+      preConditions:
+        - onFail: MARK_RAN
+        - sqlCheck:
+            expectedResult: 0
+            sql: >-
+              SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = DATABASE()
+              AND TRIGGER_NAME = 'trg_consent_log_no_delete'
+      changes:
+        - sql:
+            splitStatements: false
+            sql: >-
+              CREATE TRIGGER trg_consent_log_no_delete BEFORE DELETE ON declaration_consent_log FOR EACH ROW
+              SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'declaration_consent_log is immutable evidence'

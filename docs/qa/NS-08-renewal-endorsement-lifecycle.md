@@ -1,12 +1,12 @@
-# Nsure 08: policy renewal and endorsement lifecycle with effective-date jobs
+# nsurely 08: policy renewal and endorsement lifecycle with effective-date jobs
 
-This covers findings NS-27, NS-28, NS-29, NS-30 and NS-31 from `Nsure_UI_Test_Report_2026-12-07` (tested BE b708f9f /
+This covers findings NS-27, NS-28, NS-29, NS-30 and NS-31 from `nsurely_UI_Test_Report_2026-12-07` (tested BE b708f9f /
 FE 054063a). It is demo/QA scope only, with no production changes. Every control is enforced on the server. The
 frontend only decides what it shows and which buttons it offers.
 
 ## Effective-date work (all findings)
 
-`ServicingJobs.daily()` (`nsure.servicing.review-cron`, default 01:35) now runs `DueWorkRunner.run("system")`:
+`ServicingJobs.daily()` (`nsurely.servicing.review-cron`, default 01:35) now runs `DueWorkRunner.run("system")`:
 
 1. apply approved, consented individual renewals that are due;
 2. propose renewals for term policies inside their product's lead time;
@@ -20,7 +20,7 @@ The date is the insurer's business date (`BusinessTime.today()`, Africa/Gaborone
   node or after a restart, finds the key and skips it, so nothing applies twice.
 - **Locking:** the existing `JobRunRegistry` lock and run history still wrap the scheduled method. Renewals carry a
   `@Version`, and the policy and endorsement rows are re-read under the item's transaction.
-- **Retry with backoff:** a technical failure is `FAILED`, retried after `nsure.servicing.due-work.backoff-minutes`
+- **Retry with backoff:** a technical failure is `FAILED`, retried after `nsurely.servicing.due-work.backoff-minutes`
   (15) × attempts, up to `max-attempts` (3).
 - **Exception queue:** a business refusal, or the last failed attempt, is `EXCEPTION`. People see it under Servicing →
   Effective-date work and can **Retry** or **Resolve** it, with a note.
@@ -39,7 +39,7 @@ consent or approval.
   the term end. A proposal can also end as DECLINED, NOT_RENEWABLE, CONSENT_EXPIRED or LAPSED.
 - Renewal terms reprice the same plan at the ages on the renewal date, keep the underwriting loading, and record the
   basis.
-- Consent is valid for `nsure.servicing.renewal.consent-valid-days` (90). If it has expired on the day the renewal is
+- Consent is valid for `nsurely.servicing.renewal.consent-valid-days` (90). If it has expired on the day the renewal is
   due, the renewal is not applied, and the item goes to the exception queue.
 - At term end without an applied renewal, the policy ends as **MATURITY** where the product has a maturity benefit
   rule, otherwise as **EXPIRY**. Open proposals become LAPSED.
@@ -65,7 +65,7 @@ allowed.
 
 **Change**
 
-- `nsure.group.renewal.on-anniversary` (true): an approved renewal is **SCHEDULED** for the scheme anniversary, and
+- `nsurely.group.renewal.on-anniversary` (true): an approved renewal is **SCHEDULED** for the scheme anniversary, and
   the due-work run applies it on that day.
 - A request with an `effectiveDate` other than the anniversary is refused with 422 ("takes effect on the scheme
   anniversary"). A request with no date is set to the anniversary.
@@ -133,7 +133,7 @@ allowed.
 - Applying the change updates every insured life's cover and premium, and the rate-table version. A correction
   restores them.
 - A risk increase is measured against the lower of the policy's sum assured and the main life's cover. It goes to
-  underwriting. With `nsure.servicing.endorsement.independent-approval` (true), underwriting's acceptance moves it to
+  underwriting. With `nsurely.servicing.endorsement.independent-approval` (true), underwriting's acceptance moves it to
   PENDING_APPROVAL, and a different person approves. The underwriter cannot approve it as well (403).
 - The commission effect uses the policy's assigned, active intermediary and a matching commission rule. With none,
   it is 0.00 and the preview says why ("No commission effect: no intermediary is assigned…").
@@ -164,7 +164,7 @@ allowed.
   - a reference (`EPV-…`);
   - the policy revision it priced;
   - a SHA-256 hash of the request;
-  - an expiry of `nsure.servicing.endorsement.preview-minutes` (30).
+  - an expiry of `nsurely.servicing.endorsement.preview-minutes` (30).
 - With `preview-required` (true), a confirmation must name that `previewRef`. The server refuses:
   - an unknown preview → 422;
   - a preview of another policy → 422;

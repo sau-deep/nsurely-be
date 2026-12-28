@@ -597,5 +597,26 @@ databaseChangeLog:
       file: changes/267-mysql-boolean-columns.yaml
       relativeToChangelogFile: true
   - include:
-      file: changes/269-flat-release-rate-tables.yaml
+      file: changes/267-commission-distribution-controls.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: changes/268-claim-assessment-segregation.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: changes/269-consent-evidence-guard.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: changes/270-unreleased-plan-rate-table.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: changes/271-staff-otp-destination.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: changes/272-nsurely-brand.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: changes/273-intermediary-onboarding-documents.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: changes/275-flat-release-rate-tables.yaml
       relativeToChangelogFile: true

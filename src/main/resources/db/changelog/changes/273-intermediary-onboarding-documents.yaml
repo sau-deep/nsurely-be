@@ -1,0 +1,42 @@
+# SCRUM-79: onboarding documents of agents and brokers, kept apart from customer, claim and application evidence. One
+# row per version: a replacement is a new row in the same series and the earlier version is superseded, never changed
+# or deleted. A row starts QUARANTINED with the upload it came from (doc_quarantine, owner_kind INTERMEDIARY, owner_id
+# this row's id) and becomes CURRENT only when that upload is released.
+databaseChangeLog:
+  - changeSet:
+      id: 273-intermediary-onboarding-documents
+      author: nsurely
+      changes:
+        - createTable:
+            tableName: dist_onboarding_document
+            columns:
+              - column: {name: id, type: bigint, autoIncrement: true, constraints: {primaryKey: true, nullable: false, primaryKeyName: pk_dist_onboarding_document}}
+              - column: {name: intermediary_id, type: bigint, constraints: {nullable: false, foreignKeyName: fk_dist_onboarding_document_int, references: dist_intermediary(id)}}
+              - column: {name: series_id, type: varchar(36), constraints: {nullable: false}}
+              - column: {name: version_no, type: int, constraints: {nullable: false}}
+              - column: {name: document_type, type: varchar(60), constraints: {nullable: false}}
+              - column: {name: issuer, type: varchar(150), constraints: {nullable: false}}
+              - column: {name: reference_no, type: varchar(60)}
+              - column: {name: issue_date, type: date, constraints: {nullable: false}}
+              - column: {name: expiry_date, type: date}
+              - column: {name: file_name, type: varchar(255), constraints: {nullable: false}}
+              - column: {name: content_type, type: varchar(100), constraints: {nullable: false}}
+              - column: {name: size_bytes, type: bigint, constraints: {nullable: false}}
+              - column: {name: sha256, type: varchar(64), constraints: {nullable: false}}
+              - column: {name: storage_path, type: varchar(255)}
+              - column: {name: upload_id, type: bigint}
+              - column: {name: uploaded_by, type: varchar(100), constraints: {nullable: false}}
+              - column: {name: uploaded_at, type: timestamp(6), constraints: {nullable: false}}
+              - column: {name: channel, type: varchar(20), constraints: {nullable: false}}
+              - column: {name: change_reason, type: varchar(500)}
+              - column: {name: status, type: varchar(20), constraints: {nullable: false}}
+              - column: {name: scan_status, type: varchar(30), constraints: {nullable: false}}
+              - column: {name: decided_by, type: varchar(100)}
+              - column: {name: decided_at, type: timestamp(6)}
+              - column: {name: decision_note, type: varchar(500)}
+              - column: {name: superseded_by, type: bigint}
+              - column: {name: superseded_at, type: timestamp(6)}
+        - addUniqueConstraint:
+            tableName: dist_onboarding_document
+            columnNames: series_id, version_no
+            constraintName: uq_dist_onboarding_document_version
