@@ -106,8 +106,9 @@ public class Reinstatements {
         if (evidence.isEmpty() || evidence.contains(null)) {
             throw new IllegalArgumentException("Choose the renewed documents the reinstatement rests on.");
         }
-        if (Long.valueOf(1).equals(jdbc.queryForObject("select count(*) from dist_reinstatement where open_key = ?",
-                Long.class, party.id()))) {
+        Long open = jdbc.queryForObject("select count(*) from dist_reinstatement where open_key = ?", Long.class,
+                party.id());
+        if (open != null && open > 0) {
             throw new ConflictException("A reinstatement of " + ref + " is already open.");
         }
         requireReady(party, licence, appointment, evidence);
