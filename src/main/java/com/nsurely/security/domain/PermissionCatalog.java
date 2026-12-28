@@ -132,6 +132,9 @@ public enum PermissionCatalog {
     REOPEN_PERIOD(null),
     READ_DISTRIBUTION(null),
     MANAGE_DISTRIBUTION(null),
+    // SCRUM-83: verifying a suspended intermediary's renewed evidence, and approving its reinstatement.
+    VERIFY_INTERMEDIARY(null),
+    APPROVE_INTERMEDIARY(null),
     PAY_COMMISSION(null),
     // NS-12: approving another person's commission rule; NS-22: issuing and approving statements apart from paying.
     APPROVE_COMMISSION_RULE(null),

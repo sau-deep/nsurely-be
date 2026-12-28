@@ -18,8 +18,11 @@ public final class DistributionViews {
             String status,
             String statusReason,
             LocalDate appointmentExpiry,
-            // Active and unexpired today: can take new policy assignments.
+            LocalDate licenceExpiry,
+            // Active and nothing expired today: can take new policy assignments.
             boolean canTakeBusiness,
+            // SCRUM-83: what has expired, whether or not the suspension is recorded yet; null when nothing has.
+            String expired,
             String parentRef,
             String parentName,
             String email,
@@ -174,7 +177,8 @@ public final class DistributionViews {
 
     public record AgreementView(String ref, String intermediaryRef, String intermediaryName, int version,
             List<String> products, String channels, int clawbackMonths, String bankName, String accountMasked,
-            String bankBranch, java.time.LocalDate effectiveFrom, String status, String note, String createdBy,
+            String bankBranch, java.time.LocalDate effectiveFrom, java.time.LocalDate expiresOn, String status,
+            String note, String createdBy,
             LocalDateTime createdAt, String approvedBy, LocalDateTime approvedAt) {
     }
 }

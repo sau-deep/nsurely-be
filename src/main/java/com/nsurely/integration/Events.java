@@ -79,6 +79,11 @@ public final class Events {
     /** policyRef, customerRef, customerName, product, amount, dueDate. A scheduled premium reminder (Blueprint §5). */
     public static final String PREMIUM_DUE_REMINDER = "PremiumDueReminder";
 
+    /** intermediaryRef, intermediaryName, expiringItem, expiresOn. Once per item, expiry and interval (SCRUM-83). */
+    public static final String INTERMEDIARY_EXPIRY_REMINDER = "IntermediaryExpiryReminder";
+    /** intermediaryRef, intermediaryName, expiringItem, suspendedOn. New business stopped at an expiry (SCRUM-83). */
+    public static final String INTERMEDIARY_SUSPENDED = "IntermediarySuspended";
+
     /** Template event type for approved bulk operational notices; never published on the bus. */
     public static final String OPERATIONAL_NOTICE = "OperationalNotice";
 

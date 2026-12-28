@@ -1,0 +1,156 @@
+# SCRUM-83: expiry tracking, automatic suspension and controlled reinstatement of agents and brokers.
+#
+# An intermediary carries its licence expiry beside its appointment expiry, an agreement its own end date, and an
+# onboarding document (273) its expiry. dist_expiry_notice holds one row per reminder: its unique key is what stops a
+# reminder being sent twice. dist_reinstatement is one request to lift a suspension, with the evidence it rests on and
+# who asked, verified and decided; open_key is set while it is open, so an intermediary has one open request at most.
+databaseChangeLog:
+  - changeSet:
+      id: 274-expiry-dates
+      author: nsurely
+      changes:
+        - addColumn:
+            tableName: dist_intermediary
+            columns:
+              - column: {name: licence_expiry, type: date}
+              - column: {name: suspension_cause, type: varchar(20)}
+              - column: {name: suspended_at, type: timestamp(6)}
+        - addColumn:
+            tableName: dist_agreement
+            columns:
+              - column: {name: expires_on, type: date}
+        - sql:
+            comment: Appointments already stopped were stopped by a person.
+            sql: UPDATE dist_intermediary SET suspension_cause = 'MANUAL', suspended_at = updated_at WHERE status <> 'ACTIVE'
+  - changeSet:
+      id: 274-expiry-reminders
+      author: nsurely
+      changes:
+        - createTable:
+            tableName: dist_expiry_setting
+            columns:
+              - column: {name: id, type: int, constraints: {primaryKey: true, nullable: false, primaryKeyName: pk_dist_expiry_setting}}
+              - column: {name: reminder_days, type: varchar(100), constraints: {nullable: false}}
+              - column: {name: updated_by, type: varchar(100), constraints: {nullable: false}}
+              - column: {name: updated_at, type: timestamp(6), constraints: {nullable: false}}
+        - sql:
+            sql: INSERT INTO dist_expiry_setting (id, reminder_days, updated_by, updated_at) VALUES (1, '60,30,14,7,1', 'system', CURRENT_TIMESTAMP)
+        - createTable:
+            tableName: dist_expiry_notice
+            columns:
+              - column: {name: id, type: bigint, autoIncrement: true, constraints: {primaryKey: true, nullable: false, primaryKeyName: pk_dist_expiry_notice}}
+              - column: {name: intermediary_id, type: bigint, constraints: {nullable: false, foreignKeyName: fk_dist_expiry_notice_int, references: dist_intermediary(id)}}
+              - column: {name: item_key, type: varchar(60), constraints: {nullable: false}}
+              - column: {name: expires_on, type: date, constraints: {nullable: false}}
+              - column: {name: days_before, type: int, constraints: {nullable: false}}
+              - column: {name: sent_at, type: timestamp(6), constraints: {nullable: false}}
+        - addUniqueConstraint:
+            tableName: dist_expiry_notice
+            columnNames: intermediary_id, item_key, expires_on, days_before
+            constraintName: uq_dist_expiry_notice
+  - changeSet:
+      id: 274-reinstatement
+      author: nsurely
+      changes:
+        - createTable:
+            tableName: dist_reinstatement
+            columns:
+              - column: {name: id, type: bigint, autoIncrement: true, constraints: {primaryKey: true, nullable: false, primaryKeyName: pk_dist_reinstatement}}
+              - column: {name: record_ref, type: varchar(20), constraints: {nullable: false, unique: true, uniqueConstraintName: uk_dist_reinstatement_ref}}
+              - column: {name: intermediary_id, type: bigint, constraints: {nullable: false, foreignKeyName: fk_dist_reinstatement_int, references: dist_intermediary(id)}}
+              - column: {name: open_key, type: bigint, constraints: {unique: true, uniqueConstraintName: uk_dist_reinstatement_open}}
+              - column: {name: status, type: varchar(20), constraints: {nullable: false}}
+              - column: {name: suspended_status, type: varchar(20), constraints: {nullable: false}}
+              - column: {name: suspension_reason, type: varchar(500)}
+              - column: {name: suspended_at, type: timestamp(6)}
+              - column: {name: reason, type: varchar(500), constraints: {nullable: false}}
+              - column: {name: licence_expiry, type: date}
+              - column: {name: appointment_expiry, type: date}
+              - column: {name: requested_by, type: varchar(100), constraints: {nullable: false}}
+              - column: {name: requested_at, type: timestamp(6), constraints: {nullable: false}}
+              - column: {name: evidence_source, type: varchar(150)}
+              - column: {name: verification_note, type: varchar(500)}
+              - column: {name: verified_by, type: varchar(100)}
+              - column: {name: verified_at, type: timestamp(6)}
+              - column: {name: decision_reason, type: varchar(500)}
+              - column: {name: decided_by, type: varchar(100)}
+              - column: {name: decided_at, type: timestamp(6)}
+        - createTable:
+            tableName: dist_reinstatement_document
+            columns:
+              - column: {name: reinstatement_id, type: bigint, constraints: {nullable: false, foreignKeyName: fk_dist_reinstatement_doc_req, references: dist_reinstatement(id)}}
+              - column: {name: document_id, type: bigint, constraints: {nullable: false, foreignKeyName: fk_dist_reinstatement_doc_doc, references: dist_onboarding_document(id)}}
+        - addPrimaryKey:
+            tableName: dist_reinstatement_document
+            columnNames: reinstatement_id, document_id
+            constraintName: pk_dist_reinstatement_document
+  - changeSet:
+      id: 274-reinstatement-access
+      author: nsurely
+      comment: >-
+        Asking for a reinstatement is MANAGE_DISTRIBUTION; verifying its evidence and approving it are their own codes,
+        and the service requires three different people whatever codes they hold.
+      changes:
+        - sql:
+            sql: |
+              INSERT INTO app_permission (permission_group, code, entity_name, action_name, can_maker_checker, function_name)
+              SELECT seed.g, seed.c, seed.e, seed.a, FALSE, seed.f FROM (
+                SELECT 'distribution' g, 'VERIFY_INTERMEDIARY' c, 'INTERMEDIARY' e, 'VERIFY' a, 'Verify the renewed evidence of a suspended agent or broker' f UNION ALL
+                SELECT 'distribution', 'APPROVE_INTERMEDIARY', 'INTERMEDIARY', 'APPROVE', 'Approve or reject the reinstatement of an agent or broker'
+              ) seed WHERE NOT EXISTS (SELECT 1 FROM app_permission x WHERE x.code = seed.c);
+              INSERT INTO app_role_permission (role_id, permission_id)
+              SELECT r.id, p.id FROM app_role r JOIN app_permission p
+                ON p.code IN ('VERIFY_INTERMEDIARY', 'APPROVE_INTERMEDIARY')
+              WHERE r.name = 'Super Admin'
+                AND NOT EXISTS (SELECT 1 FROM app_role_permission x WHERE x.role_id = r.id AND x.permission_id = p.id);
+              INSERT INTO app_role (name, description, disabled, desk_access)
+              SELECT 'Intermediary Verifier', 'Verifies the renewed evidence of suspended agents and brokers. Cannot ask for or approve a reinstatement.', FALSE, TRUE
+              WHERE NOT EXISTS (SELECT 1 FROM app_role x WHERE x.name = 'Intermediary Verifier');
+              INSERT INTO app_role_permission (role_id, permission_id)
+              SELECT r.id, p.id FROM app_role r JOIN app_permission p
+                ON p.code IN ('READ_DISTRIBUTION', 'VERIFY_INTERMEDIARY')
+              WHERE r.name = 'Intermediary Verifier'
+                AND NOT EXISTS (SELECT 1 FROM app_role_permission x WHERE x.role_id = r.id AND x.permission_id = p.id);
+              INSERT INTO wf_definition (code, name, team, sla_hours, steps, version_no, priority)
+              SELECT 'REINSTATEMENT', 'Intermediary reinstatement', 'Distribution', 16, 'Verify the renewed evidence > A third person approves or rejects', 1, 'NORMAL'
+              WHERE NOT EXISTS (SELECT 1 FROM wf_definition x WHERE x.code = 'REINSTATEMENT');
+  - changeSet:
+      id: 274-reinstatement-demo-user
+      author: nsurely
+      context: demo
+      comment: >-
+        A demo login (password "password", demo installations only), so admin asks for a reinstatement, verifier
+        verifies it and secadmin approves it.
+      changes:
+        - sql:
+            sql: |
+              INSERT INTO app_user (username, password, enabled)
+              SELECT 'verifier', '$2a$10$dXJ3SW6G7P50lGmMkkmwe.20cQQubK3.HZWzG3YB1tlRy.fqvM/BG', TRUE
+              WHERE NOT EXISTS (SELECT 1 FROM app_user x WHERE x.username = 'verifier');
+              INSERT INTO app_user_role (user_id, role_id)
+              SELECT u.id, r.id FROM app_user u JOIN app_role r ON r.name = 'Intermediary Verifier'
+              WHERE u.username = 'verifier'
+                AND NOT EXISTS (SELECT 1 FROM app_user_role x WHERE x.user_id = u.id AND x.role_id = r.id);
+              INSERT INTO sec_staff_scope (username, scope_kind, scope_ref, recorded_by, recorded_at)
+              SELECT u.username, 'ALL', 'ALL', 'system', CURRENT_TIMESTAMP FROM app_user u
+              WHERE u.username = 'verifier'
+                AND NOT EXISTS (SELECT 1 FROM sec_staff_scope s WHERE LOWER(s.username) = LOWER(u.username));
+  - changeSet:
+      id: 274-expiry-messages
+      author: nsurely
+      changes:
+        - sql:
+            sql: |
+              INSERT INTO com_recipient_rule (event_type, recipient_role, purpose, enabled, note, updated_by, updated_at) VALUES
+              ('IntermediaryExpiryReminder', 'INTERMEDIARY', 'SERVICE_UPDATE', 'Y', 'The agent or broker whose record is about to expire', 'system', CURRENT_TIMESTAMP),
+              ('IntermediarySuspended', 'INTERMEDIARY', 'SERVICE_UPDATE', 'Y', 'The agent or broker suspended at expiry', 'system', CURRENT_TIMESTAMP);
+              INSERT INTO com_template (code, event_type, channel, audience, version, subject, body, status, created_by, created_at, approved_by, approved_at, provider_status)
+              VALUES ('INTERMEDIARY_EXPIRY_EMAIL', 'IntermediaryExpiryReminder', 'EMAIL', 'INTERMEDIARY', 1,
+                      'Your {{expiringItem}} expires on {{expiresOn}}',
+                      'Dear {{intermediaryName}}, your {{expiringItem}} expires on {{expiresOn}}. Please send us the renewed one before then: from the day after, you cannot take new business until it has been checked and approved.',
+                      'APPROVED', 'system', CURRENT_TIMESTAMP, 'system', CURRENT_TIMESTAMP, 'NOT_REQUIRED');
+              INSERT INTO com_template (code, event_type, channel, audience, version, subject, body, status, created_by, created_at, approved_by, approved_at, provider_status)
+              VALUES ('INTERMEDIARY_SUSPENDED_EMAIL', 'IntermediarySuspended', 'EMAIL', 'INTERMEDIARY', 1,
+                      'Your appointment is suspended for new business',
+                      'Dear {{intermediaryName}}, you cannot take new business from {{suspendedOn}} because of an expiry: {{expiringItem}}. Please send your renewed documents to your distribution contact.',
+                      'APPROVED', 'system', CURRENT_TIMESTAMP, 'system', CURRENT_TIMESTAMP, 'NOT_REQUIRED');

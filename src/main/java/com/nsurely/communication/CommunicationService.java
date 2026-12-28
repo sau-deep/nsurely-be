@@ -878,7 +878,10 @@ public class CommunicationService {
         String status = (String) row[2];
         java.time.LocalDate expiry = row[3] instanceof java.sql.Date d ? d.toLocalDate()
                 : row[3] instanceof java.time.LocalDate l ? l : null;
-        String unavailable = !"ACTIVE".equals(status) ? "Intermediary " + ref + " is " + status
+        // SCRUM-83: a notice about its own expiry or suspension is for the intermediary whatever its status.
+        boolean ownNotice = com.nsurely.integration.Events.INTERMEDIARY_EXPIRY_REMINDER.equals(event.eventType())
+                || com.nsurely.integration.Events.INTERMEDIARY_SUSPENDED.equals(event.eventType());
+        String unavailable = ownNotice ? null : !"ACTIVE".equals(status) ? "Intermediary " + ref + " is " + status
                 + ", so it is not authorised to receive policy messages."
                 : expiry != null && expiry.isBefore(com.nsurely.common.BusinessTime.today())
                         ? "Intermediary " + ref + "'s appointment expired on " + expiry + "." : null;

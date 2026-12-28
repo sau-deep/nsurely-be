@@ -24,6 +24,10 @@ public class Intermediary {
     public static final String SUSPENDED = "SUSPENDED";
     public static final String LAPSED = "LAPSED";
 
+    /** Why the appointment was stopped: by a person, or by the system at an expiry (SCRUM-83). */
+    public static final String MANUAL = "MANUAL";
+    public static final String EXPIRY = "EXPIRY";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -48,6 +52,13 @@ public class Intermediary {
 
     @Column(name = "appointment_expiry", nullable = false)
     private LocalDate appointmentExpiry;
+
+    /** Null when no one has recorded it yet (records older than SCRUM-83). */
+    @Column(name = "licence_expiry")
+    private LocalDate licenceExpiry;
+
+    @Column(name = "suspension_cause", length = 20)
+    private String suspensionCause;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "parent_id")
@@ -74,12 +85,13 @@ public class Intermediary {
     protected Intermediary() {
     }
 
-    Intermediary(String name, String type, String licenceNumber, LocalDate appointmentExpiry, Intermediary parent,
-            String email, String mobile, String actor) {
+    Intermediary(String name, String type, String licenceNumber, LocalDate licenceExpiry, LocalDate appointmentExpiry,
+            Intermediary parent, String email, String mobile, String actor) {
         this.ref = "TMP-" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
         this.name = name;
         this.type = type;
         this.licenceNumber = licenceNumber;
+        this.licenceExpiry = licenceExpiry;
         this.status = ACTIVE;
         this.appointmentExpiry = appointmentExpiry;
         this.parent = parent;
@@ -100,14 +112,17 @@ public class Intermediary {
         return ACTIVE.equals(status) && !appointmentExpiry.isBefore(day);
     }
 
-    void changeStatus(String status, String reason, String actor) {
+    /** Suspends or lapses the appointment by hand; the caller also records {@link ExpiryControls#stopped}. Reinstating it is {@link Reinstatements}' alone. */
+    void stop(String status, String reason, String actor) {
         this.status = status;
         this.statusReason = reason;
+        this.suspensionCause = MANUAL;
         touch(actor);
     }
 
-    void update(String name, String licenceNumber, LocalDate appointmentExpiry, String email, String mobile,
-            String actor) {
+    void update(String name, String licenceNumber, LocalDate licenceExpiry, LocalDate appointmentExpiry, String email,
+            String mobile, String actor) {
+        this.licenceExpiry = licenceExpiry;
         this.name = name;
         this.licenceNumber = licenceNumber;
         this.appointmentExpiry = appointmentExpiry;
@@ -151,6 +166,15 @@ public class Intermediary {
 
     public LocalDate getAppointmentExpiry() {
         return appointmentExpiry;
+    }
+
+    public LocalDate getLicenceExpiry() {
+        return licenceExpiry;
+    }
+
+    /** Suspended by the system at an expiry, not by a person. */
+    public boolean isExpirySuspended() {
+        return SUSPENDED.equals(status) && EXPIRY.equals(suspensionCause);
     }
 
     public Intermediary getParent() {

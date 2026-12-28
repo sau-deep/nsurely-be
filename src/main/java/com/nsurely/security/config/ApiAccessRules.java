@@ -533,6 +533,13 @@ public final class ApiAccessRules {
             rule(POST, "/distribution/intermediaries", anyOf("MANAGE_DISTRIBUTION")),
             rule(POST, "/distribution/intermediaries/*/documents", anyOf("MANAGE_DISTRIBUTION")),
             rule(POST, "/distribution/intermediaries/*/documents/*/replace", anyOf("MANAGE_DISTRIBUTION")),
+            // SCRUM-83: expiries, and lifting a suspension (asked, verified and approved by three people).
+            rule(PUT, "/distribution/expiries/settings", anyOf("MANAGE_DISTRIBUTION")),
+            rule(POST, "/distribution/expiries/run", anyOf("MANAGE_DISTRIBUTION")),
+            rule(POST, "/distribution/intermediaries/*/reinstatements", anyOf("MANAGE_DISTRIBUTION")),
+            rule(POST, "/distribution/reinstatements/*/verify", anyOf("VERIFY_INTERMEDIARY")),
+            rule(POST, "/distribution/reinstatements/*/approve", anyOf("APPROVE_INTERMEDIARY")),
+            rule(POST, "/distribution/reinstatements/*/reject", anyOf("VERIFY_INTERMEDIARY", "APPROVE_INTERMEDIARY")),
             // NS-SH06-002/006, FR-099: bands, levels, persistency, reconciliation.
             rule(POST, "/distribution/commission-bands", anyOf("MANAGE_DISTRIBUTION")),
             rule(PUT, "/distribution/intermediaries/*/level", anyOf("MANAGE_DISTRIBUTION")),

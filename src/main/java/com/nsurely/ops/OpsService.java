@@ -50,6 +50,7 @@ public class OpsService {
     private static final RowMapper<Map<String, Object>> ROW = OpsService::row;
 
     private final JdbcTemplate jdbc;
+    private final com.nsurely.distribution.ExpiryControls expiries;
     private final PlatformSecurityContext security;
     private final EvidenceChain audit;
     private final GroupLifeService groupLife;
@@ -58,7 +59,8 @@ public class OpsService {
 
     public OpsService(JdbcTemplate jdbc, PlatformSecurityContext security, EvidenceChain audit,
             GroupLifeService groupLife, DocumentQuarantine quarantine,
-            com.nsurely.portfolio.ReferenceNumbers references) {
+            com.nsurely.portfolio.ReferenceNumbers references, com.nsurely.distribution.ExpiryControls expiries) {
+        this.expiries = expiries;
         this.jdbc = jdbc;
         this.security = security;
         this.audit = audit;
@@ -228,6 +230,11 @@ public class OpsService {
                 }
                 if (i.get("appointmentExpiry") instanceof LocalDate expiry && expiry.isBefore(com.nsurely.common.BusinessTime.today())) {
                     throw new NoAuthorizationException("Intermediary " + scope + "'s appointment expired on " + expiry
+                            + ", so its portal access is closed.");
+                }
+                String expired = expiries.problem(scope, com.nsurely.common.BusinessTime.today());
+                if (expired != null) {
+                    throw new NoAuthorizationException("Intermediary " + scope + ": " + expired
                             + ", so its portal access is closed.");
                 }
             }

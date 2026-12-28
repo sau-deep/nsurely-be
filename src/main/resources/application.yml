@@ -141,6 +141,10 @@ nsurely:
     # Appointment statuses that stop new sales and that hold commission payments (NS-SH06-001, AT-SH06-02).
     sales-block-statuses: SUSPENDED,LAPSED
     payment-hold-statuses: SUSPENDED
+    # SCRUM-83: when expired agents and brokers are suspended and reminders sent. New business stops at expiry anyway.
+    expiry-cron: ${NSURELY_INTERMEDIARY_EXPIRY_CRON:0 5 * * * *}
+    # Onboarding document types whose expiry is only reminded about, comma separated. Empty: every one suspends.
+    expiry-remind-only-documents: ${NSURELY_EXPIRY_REMIND_ONLY_DOCUMENTS:}
     # A portfolio transfer applies only once a second person approves it (AT-SH06-03).
     transfer-approval: true
   reinsurance:

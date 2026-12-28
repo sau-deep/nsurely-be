@@ -408,6 +408,9 @@ releases the file at once, an infected one rejects it, and a scanner failure lea
 Onboarding documents of agents and brokers (SCRUM-79) use the same quarantine but are kept apart in
 `dist_onboarding_document`, one row per version; see `docs/qa/SCRUM-79-onboarding-documents.md`.
 
+Expiry of licences, appointments, agreements and those documents stops an agent or broker taking new business
+(SCRUM-83); see `docs/qa/SCRUM-83-expiry-suspension-reinstatement.md`.
+
 
 Policy schedules are rendered from a frozen snapshot (policy, customer, terms and the approved wording clauses for
 the product), stored as JSON beside the PDF; the document row records the snapshot hash, the wording clause versions

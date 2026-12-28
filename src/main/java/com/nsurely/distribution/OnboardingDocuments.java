@@ -309,7 +309,7 @@ public class OnboardingDocuments {
         }
         if (!mayOpen(row, user, channel)) {
             throw new NoAuthorizationException("This " + row.type() + " holds sensitive data; opening it needs the"
-                    + " right to manage distribution or to review uploads.");
+                    + " right to manage distribution, or to review uploads or reinstatements.");
         }
         String what = "onboarding document " + id;
         custody.verify(row.sha256(), row.storagePath(), what);
@@ -319,7 +319,9 @@ public class OnboardingDocuments {
 
     private static boolean mayOpen(Row row, AppUser user, String channel) {
         return DocumentCustody.PORTAL.equals(channel) || !row.sensitive() || user.hasPermissionTo(MANAGE)
-                || user.hasPermissionTo(RELEASE);
+                || user.hasPermissionTo(RELEASE)
+                // SCRUM-83: whoever verifies or approves a reinstatement has to see what it rests on.
+                || user.hasPermissionTo("VERIFY_INTERMEDIARY") || user.hasPermissionTo("APPROVE_INTERMEDIARY");
     }
 
     private DocumentsView view(Owner owner, AppUser user, String channel) {

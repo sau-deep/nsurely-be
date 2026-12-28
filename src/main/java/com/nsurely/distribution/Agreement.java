@@ -66,6 +66,10 @@ public class Agreement {
     @Column(name = "effective_from", nullable = false)
     private LocalDate effectiveFrom;
 
+    /** The last day it holds (SCRUM-83); null when it has no end date. */
+    @Column(name = "expires_on")
+    private LocalDate expiresOn;
+
     @Column(nullable = false, length = 20)
     private String status;
 
@@ -88,7 +92,8 @@ public class Agreement {
     }
 
     Agreement(Intermediary intermediary, int version, String products, String channels, int clawbackMonths,
-            String bankName, String bankAccount, String bankBranch, LocalDate effectiveFrom, String note, String actor) {
+            String bankName, String bankAccount, String bankBranch, LocalDate effectiveFrom, LocalDate expiresOn,
+            String note, String actor) {
         this.ref = "TMP-" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 16);
         this.intermediary = intermediary;
         this.version = version;
@@ -99,6 +104,7 @@ public class Agreement {
         this.bankAccount = bankAccount;
         this.bankBranch = bankBranch;
         this.effectiveFrom = effectiveFrom;
+        this.expiresOn = expiresOn;
         this.status = DRAFT;
         this.note = note;
         this.createdBy = actor;
@@ -186,6 +192,10 @@ public class Agreement {
 
     public LocalDate getEffectiveFrom() {
         return effectiveFrom;
+    }
+
+    public LocalDate getExpiresOn() {
+        return expiresOn;
     }
 
     public String getStatus() {

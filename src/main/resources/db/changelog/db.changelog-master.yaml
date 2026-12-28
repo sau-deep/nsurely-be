@@ -617,3 +617,6 @@ databaseChangeLog:
   - include:
       file: changes/273-intermediary-onboarding-documents.yaml
       relativeToChangelogFile: true
+  - include:
+      file: changes/274-intermediary-expiry-reinstatement.yaml
+      relativeToChangelogFile: true
