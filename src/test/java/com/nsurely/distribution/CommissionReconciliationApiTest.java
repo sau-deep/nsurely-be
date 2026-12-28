@@ -149,6 +149,33 @@ class CommissionReconciliationApiTest {
     }
 
     @Test
+    void aStatementPaidAloneWhileItsBatchIsPreparedIsNeverCountedInTheBatchToo() throws Exception {
+        batch("CPB-REC-5", "PREPARED", "30.00", null);
+        // INT-00001 holds the seeded agreement with a bank account, so only the payment itself can stop the release.
+        jdbc.update("insert into dist_statement (record_ref, intermediary_id, net_amount, line_count, status, issued_by,"
+                + " issued_at, approved_by, paid_by, paid_at, payment_reference, batch_ref, row_version) select"
+                + " 'CST-REC-5', id, 30, 1, 'PAID', 'test', '1996-05-01 09:00:00', 'test2', 'test3',"
+                + " '1996-05-02 09:00:00', 'EFT-REC-5', 'CPB-REC-5', 0 from dist_intermediary where record_ref ="
+                + " 'INT-00001'");
+
+        // Paid alone, so it counts as paid alone although it still names the batch.
+        String period = "?from=1996-05-01&to=1996-05-31";
+        assertThat(amount(reconciliation(period), "paidIndividually")).isEqualByComparingTo("30");
+
+        // The batch can no longer be released, so the payment cannot also become a batch payment.
+        mockMvc.perform(json(post("/distribution/payment-batches/CPB-REC-5/release"), "finance",
+                        "{\"paymentReference\":\"BATCH-REC-5\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("already paid")));
+        assertThat(jdbc.queryForObject("select status from dist_payment_batch where record_ref = 'CPB-REC-5'",
+                String.class)).isEqualTo("PREPARED");
+        String after = reconciliation(period);
+        assertThat(amount(after, "paidCommission")).isEqualByComparingTo("30");
+        assertThat(amount(after, "paidIndividually")).isEqualByComparingTo("30");
+        assertThat(amount(after, "paidBatches")).isEqualByComparingTo("0");
+    }
+
+    @Test
     void anEmptyPeriodSucceedsAsEmptyAndABadPeriodIsRefused() throws Exception {
         for (String who : List.of("admin", "secadmin")) {
             mockMvc.perform(get("/distribution/reconciliation?from=1999-01-01&to=1999-01-31")
