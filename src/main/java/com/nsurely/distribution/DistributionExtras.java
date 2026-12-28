@@ -246,42 +246,25 @@ public class DistributionExtras {
     @Transactional(readOnly = true)
     public Map<String, Object> reconciliation(String from, String to) {
         user("READ_DISTRIBUTION");
-        LocalDate start = from == null ? LocalDate.of(2000, 1, 1) : LocalDate.parse(from);
-        LocalDate end = to == null ? com.nsurely.common.BusinessTime.today() : LocalDate.parse(to);
-        BigDecimal accrued = sum("select coalesce(sum(amount), 0) from dist_commission where cast(created_at as date)"
-                + " between ? and ?", start, end);
-        BigDecimal ledgerAccrued = sum("select coalesce(sum(amount), 0) from fin_journal where event_type in (?, ?) and"
-                + " accounting_date between ? and ?", Events.COMMISSION_ACCRUED, Events.COMMISSION_REVERSED, start, end);
-        BigDecimal paidBatches = sum("select coalesce(sum(total_amount), 0) from dist_payment_batch where settled_at is"
-                + " not null and cast(settled_at as date) between ? and ?", start, end);
-        BigDecimal ledgerPaid = sum("select coalesce(sum(amount), 0) from fin_journal where event_type = ? and"
-                + " accounting_date between ? and ?", Events.COMMISSION_PAID, start, end);
-        List<Map<String, Object>> batches = new ArrayList<>();
-        for (Map<String, Object> b : jdbc.queryForList("select record_ref, total_amount, settled_at, bank_file_ref from"
-                + " dist_payment_batch order by id desc")) {
-            String ref = String.valueOf(col(b, "record_ref"));
-            BigDecimal bank = sum("select coalesce(sum(amount), 0) from dist_bank_confirmation where batch_ref = ?", ref);
-            BigDecimal total = new BigDecimal(col(b, "total_amount").toString());
-            Map<String, Object> v = new LinkedHashMap<>();
-            v.put("batchRef", ref);
-            v.put("total", total);
-            v.put("settledAt", col(b, "settled_at"));
-            v.put("bankConfirmed", bank);
-            v.put("status", bank.signum() == 0 ? "UNCONFIRMED" : bank.compareTo(total) == 0 ? "MATCHED" : "DIFFERENCE");
-            batches.add(v);
+        LocalDate start = date("from", from, LocalDate.of(2000, 1, 1));
+        LocalDate end = date("to", to, com.nsurely.common.BusinessTime.today());
+        if (start.isAfter(end)) {
+            throw new InvalidFieldException("from", "The from date must be on or before the to date.");
         }
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("from", start.toString());
-        out.put("to", end.toString());
-        out.put("accruedCommission", accrued);
-        out.put("subledgerAccrued", ledgerAccrued.abs());
-        out.put("accrualDifference", accrued.abs().subtract(ledgerAccrued.abs()));
-        out.put("paidBatches", paidBatches);
-        out.put("subledgerPaid", ledgerPaid.abs());
-        out.put("paymentDifference", paidBatches.subtract(ledgerPaid.abs()));
-        out.put("batches", batches);
+        Map<String, Object> out = controls.period(start, end);
         out.put("controls", controls.controls());
         return out;
+    }
+
+    private static LocalDate date(String field, String value, LocalDate fallback) {
+        if (value == null || value.isBlank()) {
+            return fallback;
+        }
+        try {
+            return LocalDate.parse(value.trim());
+        } catch (java.time.format.DateTimeParseException ex) {
+            throw new InvalidFieldException(field, field + " must be a date such as 2026-12-31.");
+        }
     }
 
     // ── downline ──────────────────────────────────────────────────────────────────────────────────
