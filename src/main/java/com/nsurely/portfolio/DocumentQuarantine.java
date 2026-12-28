@@ -42,9 +42,12 @@ public class DocumentQuarantine {
     public static final String SERVICE_CASE = "SERVICE_CASE";
     /** Evidence an agent uploaded against an underwriting request (owner_id is the evidence row's id). */
     public static final String APPLICATION = "APPLICATION";
+    /** An onboarding document of an agent or broker (owner_id is the dist_onboarding_document version's id). */
+    public static final String INTERMEDIARY = "INTERMEDIARY";
     /** The read permission of each kind's owning record: a reviewer must hold it as well as RELEASE_DOCUMENT. */
     private static final java.util.Map<String, String> READ = java.util.Map.of(CLAIM, "READ_CLAIM", IDENTITY,
-            "READ_CUSTOMER", SERVICE_CASE, "READ_SERVICE_CASE", APPLICATION, "READ_UNDERWRITING");
+            "READ_CUSTOMER", SERVICE_CASE, "READ_SERVICE_CASE", APPLICATION, "READ_UNDERWRITING",
+            INTERMEDIARY, "READ_DISTRIBUTION");
     private static final String EICAR = "EICAR-STANDARD-ANTIVIRUS-TEST-FILE";
     /**
      * Until an installation connects a real scanner: a simulated check that only recognises the EICAR anti-virus test
@@ -149,13 +152,15 @@ public class DocumentQuarantine {
      */
     public QuarantinedUpload receiveEvidence(String kind, Long ownerId, String ownerRef, String ownerName,
             DocumentIntake.Upload file, String documentType, String uploadedBy, String channel) {
-        if (!IDENTITY.equals(kind) && !SERVICE_CASE.equals(kind) && !APPLICATION.equals(kind)) {
+        if (!IDENTITY.equals(kind) && !SERVICE_CASE.equals(kind) && !APPLICATION.equals(kind)
+                && !INTERMEDIARY.equals(kind)) {
             throw new IllegalArgumentException("Unknown evidence owner " + kind);
         }
         UploadScanner scanner = scanner();
         UploadScanner.Verdict verdict = scanner == null ? UploadScanner.NO_SCANNER
                 : verdict(scanner, file.fileName(), file.bytes());
-        String folder = IDENTITY.equals(kind) ? "identity/" : APPLICATION.equals(kind) ? "applications/" : "cases/";
+        String folder = IDENTITY.equals(kind) ? "identity/" : APPLICATION.equals(kind) ? "applications/"
+                : INTERMEDIARY.equals(kind) ? "intermediaries/" : "cases/";
         String storagePath = files.write(folder + ownerRef, file.extension(), file.bytes());
         QuarantinedUpload upload = new QuarantinedUpload(kind, ownerId, ownerRef, documentType, file.fileName(),
                 file.contentType(), file.bytes().length, storagePath, DocumentCustody.sha256(file.bytes()), uploadedBy,
@@ -174,6 +179,7 @@ public class DocumentQuarantine {
         } else if (UploadScanner.INFECTED.equals(verdict.result())) {
             String by = "scanner:" + scanner.name();
             upload.rejected(by, "Malware found: " + verdict.detail());
+            rejectOnboardingDocument(upload);
             ownerHistory(kind, ownerRef, ownerName, "Evidence rejected", file.fileName() + ": malware found ("
                     + verdict.detail() + ")", by);
             audit.record(by, "Upload rejected by scanner", label(kind), ownerRef, file.fileName() + ": "
@@ -204,6 +210,8 @@ public class DocumentQuarantine {
                         + " and status = 'EVIDENCE_PENDING'", LocalDateTime.now(), caseRef);
             }
             documentId = upload.getOwnerId();
+        } else if (INTERMEDIARY.equals(upload.getOwnerKind())) {
+            documentId = releaseOnboardingDocument(upload, releasedBy, note);
         } else if (IDENTITY.equals(upload.getOwnerKind())) {
             IdentityDocument document = new IdentityDocument(upload.getOwnerRef(), upload.getDocumentType(),
                     upload.getFileName(), upload.getContentType(), upload.getSizeBytes(), upload.getStoragePath(),
@@ -235,6 +243,35 @@ public class DocumentQuarantine {
                 releasedBy);
     }
 
+    /** The released version becomes the current one of its series; the version it replaces is kept as superseded. */
+    private Long releaseOnboardingDocument(QuarantinedUpload upload, String releasedBy, String note) {
+        Long id = upload.getOwnerId();
+        LocalDateTime now = LocalDateTime.now();
+        String series = jdbc.queryForObject("select series_id from dist_onboarding_document where id = ?",
+                String.class, id);
+        jdbc.update("update dist_onboarding_document set status = ?, superseded_by = ?, superseded_at = ?"
+                + " where series_id = ? and status = ?", DocumentCustody.SUPERSEDED, id, now, series,
+                DocumentCustody.CURRENT);
+        int released = jdbc.update("update dist_onboarding_document set status = ?, scan_status = ?, decided_by = ?,"
+                + " decided_at = ?, decision_note = ? where id = ? and status = ?", DocumentCustody.CURRENT,
+                UploadScanner.CLEAN.equals(upload.getScanResult()) ? DocumentIntake.CLEAN
+                        : DocumentIntake.RELEASED_UNSCANNED, releasedBy, now, note, id, DocumentIntake.QUARANTINED);
+        if (released != 1) {
+            throw new ConflictException("Onboarding document " + id + " is no longer waiting for release.");
+        }
+        return id;
+    }
+
+    /** Copies the refusal onto the onboarding document version the upload belongs to, if it is one. */
+    private void rejectOnboardingDocument(QuarantinedUpload upload) {
+        if (INTERMEDIARY.equals(upload.getOwnerKind())) {
+            jdbc.update("update dist_onboarding_document set status = ?, scan_status = ?, decided_by = ?,"
+                    + " decided_at = ?, decision_note = ? where id = ? and status = ?", DocumentIntake.REJECTED,
+                    DocumentIntake.REJECTED, upload.getDecidedBy(), upload.getDecidedAt(), upload.getDecisionReason(),
+                    upload.getOwnerId(), DocumentIntake.QUARANTINED);
+        }
+    }
+
     private void ownerHistory(String kind, String ref, String name, String action, String detail, String actor) {
         if (IDENTITY.equals(kind)) {
             history.record(WorkflowHistory.KYC_REVIEW, ref, name, action, null, null, detail, actor);
@@ -242,6 +279,8 @@ public class DocumentQuarantine {
             history.record("Service Case", ref, name, action, null, null, detail, actor);
         } else if (APPLICATION.equals(kind)) {
             history.record("Application", ref, name, action, null, null, detail, actor);
+        } else if (INTERMEDIARY.equals(kind)) {
+            history.record("Intermediary", ref, name, action, null, null, detail, actor);
         }
     }
 
@@ -249,6 +288,10 @@ public class DocumentQuarantine {
         if (CLAIM.equals(q.getOwnerKind())) {
             InsuranceClaim claim = em.find(InsuranceClaim.class, q.getOwnerId());
             return claim == null ? "" : claim.getCustomerName();
+        }
+        if (INTERMEDIARY.equals(q.getOwnerKind())) {
+            return jdbc.queryForList("select name from dist_intermediary where record_ref = ?", String.class,
+                    q.getOwnerRef()).stream().findFirst().orElse("");
         }
         List<String> names = IDENTITY.equals(q.getOwnerKind())
                 ? jdbc.queryForList("select name from ins_customer where record_ref = ?", String.class, q.getOwnerRef())
@@ -262,7 +305,7 @@ public class DocumentQuarantine {
 
     private static String label(String kind) {
         return IDENTITY.equals(kind) ? "Customer" : SERVICE_CASE.equals(kind) ? "Service case"
-                : APPLICATION.equals(kind) ? "Application" : "Claim";
+                : APPLICATION.equals(kind) ? "Application" : INTERMEDIARY.equals(kind) ? "Intermediary" : "Claim";
     }
 
     /** The reviewer also needs the read permission of the upload's owning record. */
@@ -294,7 +337,7 @@ public class DocumentQuarantine {
                 .map(java.util.Map.Entry::getKey).toList();
         if (kinds.isEmpty()) {
             throw new NoAuthorizationException(
-                    "User has no authority to read claim, identity, application or case evidence");
+                    "User has no authority to read claim, identity, application, case or onboarding evidence");
         }
         String state = status == null || status.isBlank() ? QuarantinedUpload.PENDING
                 : status.trim().toUpperCase(Locale.ROOT);
@@ -364,6 +407,7 @@ public class DocumentQuarantine {
         QuarantinedUpload upload = pending(id, user);
         mayRead(user, upload);
         upload.rejected(user.getUsername(), reason);
+        rejectOnboardingDocument(upload);
         if (!CLAIM.equals(upload.getOwnerKind())) {
             ownerHistory(upload.getOwnerKind(), upload.getOwnerRef(), ownerName(upload), "Evidence rejected",
                     upload.getDocumentType() + ": " + upload.getFileName() + " · " + reason, user.getUsername());

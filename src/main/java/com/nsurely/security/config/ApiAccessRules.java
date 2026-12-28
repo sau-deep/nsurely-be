@@ -267,7 +267,8 @@ public final class ApiAccessRules {
             rule(POST, "/portfolio/claims/*/documents/summary", anyOf("UPDATE_CLAIM", "CREATE_CLAIM", "ASSESS_CLAIM")),
             rule(GET, "/portfolio/claims/*/document-access", anyOf("READ_AUDIT")),
             // The upload quarantine (AT-SH09A-02): the queue for claim staff, decisions for the document reviewer.
-            rule(GET, "/portfolio/document-quarantine", anyOf("READ_CLAIM", "READ_CUSTOMER", "READ_SERVICE_CASE")),
+            rule(GET, "/portfolio/document-quarantine",
+                    anyOf("READ_CLAIM", "READ_CUSTOMER", "READ_SERVICE_CASE", "READ_DISTRIBUTION")),
             // NS-SH09A-006 short-lived links: anyone signed in asks; the service checks the owning record's access.
             // NS-SH09A-002 document generation templates: drafted (UPDATE_PRODUCT), published by another
             // (ACTIVATE_PRODUCT), generated on a policy (UPDATE_POLICY or CREATE_POLICY).
@@ -527,8 +528,11 @@ public final class ApiAccessRules {
             rule(POST, "/finance/refunds/*/payout-confirmed", anyOf("MANAGE_FINANCE")),
 
             // ── distribution and commissions SH06 (Distribution Administrator) ─────────────────────────
+            rule(GET, "/distribution/intermediaries/*/documents/*/reference", anyOf("MANAGE_DISTRIBUTION")),
             rule(GET, "/distribution/**", anyOf("READ_DISTRIBUTION")),
             rule(POST, "/distribution/intermediaries", anyOf("MANAGE_DISTRIBUTION")),
+            rule(POST, "/distribution/intermediaries/*/documents", anyOf("MANAGE_DISTRIBUTION")),
+            rule(POST, "/distribution/intermediaries/*/documents/*/replace", anyOf("MANAGE_DISTRIBUTION")),
             // NS-SH06-002/006, FR-099: bands, levels, persistency, reconciliation.
             rule(POST, "/distribution/commission-bands", anyOf("MANAGE_DISTRIBUTION")),
             rule(PUT, "/distribution/intermediaries/*/level", anyOf("MANAGE_DISTRIBUTION")),
@@ -689,6 +693,10 @@ public final class ApiAccessRules {
             rule(POST, "/ops/portal/submissions", anyOf("USE_PARTNER_PORTAL")),
             rule(POST, "/ops/portal/quote", anyOf("USE_PARTNER_PORTAL")),
             rule(POST, "/ops/portal/applications/*/evidence", anyOf("USE_PARTNER_PORTAL")),
+            rule(GET, "/ops/portal/documents", anyOf("USE_PARTNER_PORTAL")),
+            rule(POST, "/ops/portal/documents", anyOf("USE_PARTNER_PORTAL")),
+            rule(POST, "/ops/portal/documents/*/replace", anyOf("USE_PARTNER_PORTAL")),
+            rule(GET, "/ops/portal/documents/*/file", anyOf("USE_PARTNER_PORTAL")),
             rule(GET, "/ops/portal/census-batches/*/results.csv", anyOf("USE_PARTNER_PORTAL")),
             rule(POST, "/ops/portal-requests/*/process", anyOf("CREATE_APPLICATION", "PROCESS_CENSUS", "MANAGE_CREDIT")),
             rule(GET, "/ops/portal-accounts", anyOf("READ_USER")),

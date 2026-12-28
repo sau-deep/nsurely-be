@@ -614,3 +614,6 @@ databaseChangeLog:
   - include:
       file: changes/272-nsurely-brand.yaml
       relativeToChangelogFile: true
+  - include:
+      file: changes/273-intermediary-onboarding-documents.yaml
+      relativeToChangelogFile: true
