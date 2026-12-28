@@ -1,10 +1,16 @@
 package com.nsurely.ops;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.nsurely.distribution.OnboardingDocumentController;
+import com.nsurely.distribution.OnboardingDocuments;
 import com.nsurely.portfolio.PortfolioService;
 import com.nsurely.portfolio.PortfolioViews;
 import com.nsurely.security.service.PlatformSecurityContext;
 import java.util.Map;
+import org.springframework.core.io.Resource;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -25,9 +31,12 @@ public class PartnerPortalController {
     private final PlatformSecurityContext security;
 
     private final com.nsurely.group.CensusService census;
+    private final OnboardingDocuments documents;
 
     public PartnerPortalController(PartnerSubmissions submissions, OpsService ops, PortfolioService portfolio,
-            PlatformSecurityContext security, com.nsurely.group.CensusService census) {
+            PlatformSecurityContext security, com.nsurely.group.CensusService census,
+            OnboardingDocuments documents) {
+        this.documents = documents;
         this.census = census;
         this.submissions = submissions;
         this.ops = ops;
@@ -65,6 +74,44 @@ public class PartnerPortalController {
     public Map<String, Object> uploadEvidence(@PathVariable String ref, @RequestParam long evidenceId,
             @RequestParam MultipartFile file) {
         return ops.uploadApplicationEvidence(ref, evidenceId, file);
+    }
+
+    // SCRUM-79: an agent or broker's own onboarding documents. The intermediary always comes from the login's link.
+
+    @GetMapping("/ops/portal/documents")
+    public OnboardingDocuments.DocumentsView documents() {
+        return documents.listOwn(ownIntermediary());
+    }
+
+    /** Form fields: file, documentType, issuer, reference, issueDate, expiryDate. */
+    @PostMapping("/ops/portal/documents")
+    public OnboardingDocuments.DocumentsView uploadDocument(@RequestParam MultipartFile file,
+            @RequestParam(required = false) String documentType, @ModelAttribute OnboardingDocuments.Details details) {
+        return documents.uploadOwn(ownIntermediary(), documentType, details, file);
+    }
+
+    /** Form fields: file, reason, issuer, reference, issueDate, expiryDate. */
+    @PostMapping("/ops/portal/documents/{id}/replace")
+    public OnboardingDocuments.DocumentsView replaceDocument(@PathVariable Long id, @RequestParam MultipartFile file,
+            @RequestParam(required = false) String reason, @ModelAttribute OnboardingDocuments.Details details) {
+        return documents.replaceOwn(ownIntermediary(), id, details, reason, file);
+    }
+
+    @GetMapping("/ops/portal/documents/{id}/file")
+    public ResponseEntity<Resource> documentFile(@PathVariable Long id,
+            @RequestParam(defaultValue = "false") boolean download) {
+        return OnboardingDocumentController.file(documents.openOwn(ownIntermediary(), id), download);
+    }
+
+    private String ownIntermediary() {
+        var user = security.authenticatedUser();
+        user.validateHasPermissionTo("USE_PARTNER_PORTAL");
+        Map<String, Object> account = ops.partnerAccount(user);
+        if (!"AGENT".equals(account.get("portalType"))) {
+            throw new com.nsurely.security.exception.NoAuthorizationException(
+                    "Onboarding documents are for agent and broker logins.");
+        }
+        return (String) account.get("scopeRef");
     }
 
     /** NS-UX-002: an employer downloads the results file of a census batch of its own scheme. */

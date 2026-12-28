@@ -32,7 +32,9 @@ public final class DocumentIntake {
     public static final String UPLOAD = "UPLOAD";
 
     private static final Set<String> HEALTH = Set.of("Medical report", "Hospital bill", "Death certificate");
-    private static final Set<String> IDENTITY = Set.of("Identity document", "Omang", "Passport", "Proof of address");
+    private static final Set<String> IDENTITY = Set.of("Identity document", "Omang", "Passport", "Proof of address",
+            "Photograph", "Director identity document", "Beneficial ownership declaration", "Specimen signature");
+    private static final Set<String> FINANCIAL = Set.of("Bank proof", "Tax certificate");
     public static final long MAX_BYTES = 10L * 1024 * 1024;
 
     private DocumentIntake() {
@@ -69,6 +71,9 @@ public final class DocumentIntake {
         }
         if (documentType != null && IDENTITY.contains(documentType)) {
             return "Sensitive: identity";
+        }
+        if (documentType != null && FINANCIAL.contains(documentType)) {
+            return "Sensitive: financial";
         }
         return "Confidential";
     }
