@@ -30,7 +30,9 @@ public class CommunicationEventHandler implements DomainEventHandler {
                 Events.CLAIM_RECEIVED, Events.CLAIM_APPROVED, Events.CLAIM_REJECTED, Events.PREMIUM_DUE_REMINDER,
                 Events.EVIDENCE_REQUESTED, Events.COMMISSION_PAID, Events.LOAN_DISBURSED,
                 // NS-SH09B-001: lapse and renewal notices.
-                Events.COVER_LAPSED, Events.SCHEME_RENEWED);
+                Events.COVER_LAPSED, Events.SCHEME_RENEWED,
+                // SCRUM-83: an agent or broker about its own expiries.
+                Events.INTERMEDIARY_EXPIRY_REMINDER, Events.INTERMEDIARY_SUSPENDED);
     }
 
     @Override

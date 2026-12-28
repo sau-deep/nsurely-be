@@ -64,7 +64,7 @@ public class WorkQueueService {
      */
     private static final Set<String> APPROVALS = Set.of("ENDORSEMENT", "BENEFIT", "CARE_CASH", "SCHEME_EVENT",
             "GROUP_QUOTE", "CLAIM_DECISION", "CLAIM_REFERRAL", "MANUAL_JOURNAL", "TREATY", "TEMPLATE", "ACCESS_APPROVAL", "PARTY_MERGE",
-            "CONTACT_CHANGE");
+            "CONTACT_CHANGE", "REINSTATEMENT");
 
     /**
      * One kind of open work: the workflow definition it follows, the page that handles it, the query that finds it
@@ -196,6 +196,15 @@ public class WorkQueueService {
             source("MANUAL_JOURNAL", "finance", "select record_ref as ref, description as subject, amount as detail,"
                     + " made_at as opened, status, made_by as maker from fin_manual_journal where status = 'PENDING'",
                     List.of("APPROVE_JOURNAL"), Map.of("PENDING", "Approve or reject the journal")),
+            // SCRUM-83: verified by one person, then approved by another; neither may be the one who asked.
+            new Source("REINSTATEMENT", "distribution", "select r.record_ref as ref, i.name as subject,"
+                    + " r.suspension_reason as detail, r.requested_at as opened, r.status, r.requested_by as maker from"
+                    + " dist_reinstatement r join dist_intermediary i on i.id = r.intermediary_id where r.status in"
+                    + " ('REQUESTED', 'VERIFIED')",
+                    item -> List.of("VERIFIED".equals(item.get("status")) ? "APPROVE_INTERMEDIARY"
+                            : "VERIFY_INTERMEDIARY"),
+                    item -> "VERIFIED".equals(item.get("status")) ? "Approve or reject the reinstatement"
+                            : "Verify the renewed evidence", false),
             source("TREATY", "reinsurance", "select record_ref as ref, name as subject, reinsurer as detail, created_at"
                     + " as opened, status, created_by as maker from ri_treaty where status = 'DRAFT'",
                     List.of("APPROVE_TREATY"), Map.of("DRAFT", "Approve the treaty")),

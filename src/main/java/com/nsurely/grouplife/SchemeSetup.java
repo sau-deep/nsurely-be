@@ -53,6 +53,7 @@ public class SchemeSetup {
     static final Set<String> AAW_RULES = Set.of("REFER", "DEFER");
 
     private final EntityManager em;
+    private final com.nsurely.distribution.ExpiryControls expiries;
     private final PlatformSecurityContext security;
     private final Outbox outbox;
     private final ReferenceNumbers numbers;
@@ -76,9 +77,11 @@ public class SchemeSetup {
 
     public SchemeSetup(EntityManager em, PlatformSecurityContext security, Outbox outbox, ReferenceNumbers numbers,
             EvidenceChain audit, GroupSchemeService schemes, ObjectMapper mapper, GroupRating rating,
+            com.nsurely.distribution.ExpiryControls expiries,
             @Value("${nsurely.group.activation.inception-conditions:SIGNED_PROPOSAL,SIGNED_CENSUS,FIRST_PREMIUM_OR_DEFERRAL}")
             List<String> requiredConditions) {
         this.rating = rating;
+        this.expiries = expiries;
         this.em = em;
         this.security = security;
         this.outbox = outbox;
@@ -269,6 +272,11 @@ public class SchemeSetup {
                 problems.add("Broker " + broker + " is not a registered intermediary.");
             } else if (!"ACTIVE".equalsIgnoreCase(String.valueOf(status.get(0)))) {
                 problems.add("Broker " + broker + " is " + String.valueOf(status.get(0)).toLowerCase(Locale.ROOT) + ".");
+            } else {
+                String expired = expiries.problem(broker, com.nsurely.common.BusinessTime.today());
+                if (expired != null) {
+                    problems.add("Broker " + broker + " cannot take new business: " + expired + ".");
+                }
             }
         }
         return problems;

@@ -55,6 +55,9 @@ nsurely:
   # Most tests predate the mandatory §10 command contracts; ApiContractsTest switches them on.
   api:
     require-expected-version: false
+  # Tests run the intermediary expiry sweep explicitly (POST /distribution/expiries/run), never on the timer.
+  distribution:
+    expiry-cron: "-"
   documents:
     dir: target/test-documents
     # NONE keeps the simulated scanner, which holds a clean file until a person releases it.

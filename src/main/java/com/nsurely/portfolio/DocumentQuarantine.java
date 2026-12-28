@@ -82,13 +82,16 @@ public class DocumentQuarantine {
     private final ObjectProvider<UploadScanner> scanners;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final boolean simulatedScanner;
+    private final com.nsurely.distribution.ExpiryControls expiries;
 
     public DocumentQuarantine(EntityManager em, PlatformSecurityContext security, DocumentFiles files,
             DocumentCustody custody, WorkflowHistory history, EvidenceChain audit,
             ObjectProvider<UploadScanner> scanners, org.springframework.jdbc.core.JdbcTemplate jdbc,
+            com.nsurely.distribution.ExpiryControls expiries,
             @org.springframework.beans.factory.annotation.Value("${nsurely.documents.simulated-scanner:true}")
             boolean simulatedScanner) {
         this.jdbc = jdbc;
+        this.expiries = expiries;
         this.simulatedScanner = simulatedScanner;
         this.em = em;
         this.security = security;
@@ -246,6 +249,8 @@ public class DocumentQuarantine {
     /** The released version becomes the current one of its series; the version it replaces is kept as superseded. */
     private Long releaseOnboardingDocument(QuarantinedUpload upload, String releasedBy, String note) {
         Long id = upload.getOwnerId();
+        // SCRUM-83: the version replaced here may have expired unnoticed; that still suspends until reinstatement.
+        expiries.suspendIfExpired(upload.getOwnerRef());
         LocalDateTime now = LocalDateTime.now();
         String series = jdbc.queryForObject("select series_id from dist_onboarding_document where id = ?",
                 String.class, id);

@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 /**
  * Whether an intermediary may sell (NS-SH06-001, AT-SH06-02): the code must be an appointed intermediary whose status
  * is not one that blocks sales ({@code nsurely.distribution.sales-block-statuses}, demo default SUSPENDED and LAPSED), whose
- * appointment has not expired, and whose active agreement, if any, covers the product. Historical statements and
+ * appointment, licence, agreement and documents have not expired ({@link ExpiryControls}), and whose active agreement, if any, covers the product. Historical statements and
  * commission are never touched by a block.
  */
 @Component
@@ -18,10 +18,12 @@ public class SalesAuthority {
 
     private final EntityManager em;
     private final Set<String> blocking;
+    private final ExpiryControls expiries;
 
-    public SalesAuthority(EntityManager em,
+    public SalesAuthority(EntityManager em, ExpiryControls expiries,
             @Value("${nsurely.distribution.sales-block-statuses:SUSPENDED,LAPSED}") String blocking) {
         this.em = em;
+        this.expiries = expiries;
         this.blocking = DistributionService.statuses(blocking);
     }
 
@@ -66,6 +68,11 @@ public class SalesAuthority {
         if (intermediary.getAppointmentExpiry().isBefore(today)) {
             return intermediary.getName() + "'s appointment expired on " + intermediary.getAppointmentExpiry()
                     + "; they cannot sell new business.";
+        }
+        // SCRUM-83: read from the dates themselves, so a late expiry run changes nothing.
+        String expired = expiries.problem(intermediary.getRef(), today);
+        if (expired != null) {
+            return intermediary.getName() + " cannot sell new business: " + expired + ".";
         }
         Agreement agreement = CommissionEventHandler.activeAgreement(em, intermediary, today).orElse(null);
         if (agreement != null && product != null && !agreement.covers(product)) {

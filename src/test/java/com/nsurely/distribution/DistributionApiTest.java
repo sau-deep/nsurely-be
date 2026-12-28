@@ -164,13 +164,13 @@ class DistributionApiTest {
         // The seeded suspended agent too.
         assign(later, "INT-00003").andExpect(status().isUnprocessableEntity());
 
-        // Lapsed needs a reason as well; reinstated, the agent takes business again.
+        // Lapsed needs a reason as well.
         mockMvc.perform(json(put("/distribution/intermediaries/" + agent), "distribution", "{\"status\":\"LAPSED\"}"))
                 .andExpect(status().isUnprocessableEntity());
         mockMvc.perform(json(put("/distribution/intermediaries/" + agent), "distribution", "{\"status\":\"ACTIVE\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.canTakeBusiness").value(true));
-        assign(later, agent).andExpect(status().isOk());
+                // SCRUM-83: an edit does not reinstate; ExpirySuspensionApiTest covers the way that does.
+                .andExpect(status().isConflict());
+        assign(later, agent).andExpect(status().isUnprocessableEntity());
 
         // An expired appointment takes nothing new.
         String expired = appoint("BROKER");

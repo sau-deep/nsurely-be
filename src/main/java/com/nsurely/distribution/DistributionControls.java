@@ -35,9 +35,11 @@ public class DistributionControls {
     private final CommissionEventHandler ledger;
     private final DistributionService distribution;
     private final com.nsurely.payment.PaymentGateways gateways;
+    private final ExpiryControls expiries;
 
     public DistributionControls(EntityManager em, PlatformSecurityContext security, CommissionEventHandler ledger,
-            DistributionService distribution, com.nsurely.payment.PaymentGateways gateways) {
+            DistributionService distribution, com.nsurely.payment.PaymentGateways gateways, ExpiryControls expiries) {
+        this.expiries = expiries;
         this.em = em;
         this.security = security;
         this.ledger = ledger;
@@ -228,7 +230,7 @@ public class DistributionControls {
 
     /**
      * {intermediaryRef, products? (list or comma separated; none = all), channels?, clawbackMonths, bankName?,
-     * bankAccount?, bankBranch?, effectiveFrom?, note?}: the next version, a draft until someone else activates it.
+     * bankAccount?, bankBranch?, effectiveFrom?, expiresOn?, note?}: the next version, a draft until someone else activates it.
      */
     @Transactional
     public DistributionViews.AgreementView draftAgreement(JsonNode body) {
@@ -274,6 +276,17 @@ public class DistributionControls {
                 throw new IllegalArgumentException("effectiveFrom must be a date (yyyy-MM-dd).");
             }
         }
+        LocalDate expires = null;
+        if (body.hasNonNull("expiresOn") && !body.get("expiresOn").asText().isBlank()) {
+            try {
+                expires = LocalDate.parse(body.get("expiresOn").asText().trim());
+            } catch (DateTimeParseException ex) {
+                throw new IllegalArgumentException("expiresOn must be a date (yyyy-MM-dd).");
+            }
+            if (!expires.isAfter(from) || expires.isBefore(com.nsurely.common.BusinessTime.today())) {
+                throw new IllegalArgumentException("The agreement must end after it starts, and not in the past.");
+            }
+        }
         Integer latest = em.createQuery("select max(a.version) from Agreement a where a.intermediary = :i",
                 Integer.class).setParameter("i", intermediary).getSingleResult();
         String joined = String.join(",", products);
@@ -283,7 +296,7 @@ public class DistributionControls {
         Agreement agreement = new Agreement(intermediary, latest == null ? 1 : latest + 1,
                 joined.isEmpty() ? null : joined, optional(body, "channels", 100), clawback,
                 optional(body, "bankName", 60), optional(body, "bankAccount", 60), optional(body, "bankBranch", 60),
-                from, optional(body, "note", 500), user.getUsername());
+                from, expires, optional(body, "note", 500), user.getUsername());
         em.persist(agreement);
         em.flush();
         agreement.numbered();
@@ -304,6 +317,8 @@ public class DistributionControls {
         if (user.getUsername().equalsIgnoreCase(agreement.getCreatedBy())) {
             throw new NoAuthorizationException("You drafted agreement " + ref + "; someone else must activate it.");
         }
+        // SCRUM-83: the version replaced here may have expired unnoticed; that still suspends until reinstatement.
+        expiries.suspendIfExpired(agreement.getIntermediary().getRef());
         em.createQuery("select a from Agreement a where a.intermediary = :i and a.status = :active", Agreement.class)
                 .setParameter("i", agreement.getIntermediary()).setParameter("active", Agreement.ACTIVE)
                 .getResultStream().forEach(Agreement::supersede);
@@ -342,7 +357,8 @@ public class DistributionControls {
     private static DistributionViews.AgreementView view(Agreement a) {
         return new DistributionViews.AgreementView(a.getRef(), a.getIntermediary().getRef(),
                 a.getIntermediary().getName(), a.getVersion(), a.productList(), a.getChannels(), a.getClawbackMonths(),
-                a.getBankName(), a.maskedAccount(), a.getBankBranch(), a.getEffectiveFrom(), a.getStatus(), a.getNote(),
+                a.getBankName(), a.maskedAccount(), a.getBankBranch(), a.getEffectiveFrom(), a.getExpiresOn(),
+                a.getStatus(), a.getNote(),
                 a.getCreatedBy(), a.getCreatedAt(), a.getApprovedBy(), a.getApprovedAt());
     }
 

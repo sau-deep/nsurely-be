@@ -40,9 +40,11 @@ public class DistributionService {
     private final Set<String> paymentHold;
     private final ChannelEligibility eligibility;
     private final boolean paymentSegregation;
+    private final ExpiryControls expiries;
+    private final com.nsurely.audit.evidence.EvidenceChain audit;
 
     public DistributionService(EntityManager em, PlatformSecurityContext security, Outbox outbox,
-            ChannelEligibility eligibility,
+            ChannelEligibility eligibility, ExpiryControls expiries, com.nsurely.audit.evidence.EvidenceChain audit,
             @org.springframework.beans.factory.annotation.Value("${nsurely.distribution.transfer-approval:true}")
             boolean transferApproval,
             @org.springframework.beans.factory.annotation.Value("${nsurely.distribution.payment-hold-statuses:SUSPENDED}")
@@ -50,6 +52,8 @@ public class DistributionService {
             @org.springframework.beans.factory.annotation.Value("${nsurely.distribution.payment-segregation:true}")
             boolean paymentSegregation) {
         this.em = em;
+        this.expiries = expiries;
+        this.audit = audit;
         this.security = security;
         this.outbox = outbox;
         this.eligibility = eligibility;
@@ -68,9 +72,12 @@ public class DistributionService {
                 .filter(x -> !x.isEmpty()).map(x -> x.toUpperCase(Locale.ROOT)).collect(Collectors.toSet());
     }
 
-    /** Payment rights per approved controls (NS-SH06-001): an intermediary in a held status is not paid. */
+    /**
+     * Payment rights per approved controls (NS-SH06-001): an intermediary in a held status is not paid. A suspension
+     * the system made at an expiry stops new business only (SCRUM-83); commission already earned is still paid.
+     */
     void requirePaymentAllowed(Intermediary intermediary) {
-        if (paymentHold.contains(intermediary.getStatus())) {
+        if (!intermediary.isExpirySuspended() && paymentHold.contains(intermediary.getStatus())) {
             throw new IllegalArgumentException(intermediary.getName() + "'s appointment is "
                     + intermediary.getStatus().toLowerCase(Locale.ROOT) + "; commission payments are held.");
         }
@@ -93,11 +100,13 @@ public class DistributionService {
                 .getResultList()) {
             balance.put((Long) row[0], (BigDecimal) row[1]);
         }
+        Map<Long, String> expired = expiries.problems();
         return em.createQuery("select i from Intermediary i left join fetch i.parent order by i.name asc",
                         Intermediary.class)
                 .getResultList()
                 .stream()
-                .map(i -> view(i, open.getOrDefault(i.getId(), 0L), balance.getOrDefault(i.getId(), BigDecimal.ZERO)))
+                .map(i -> view(i, open.getOrDefault(i.getId(), 0L), balance.getOrDefault(i.getId(), BigDecimal.ZERO),
+                        expired.get(i.getId())))
                 .toList();
     }
 
@@ -115,26 +124,33 @@ public class DistributionService {
         if (expiry.isBefore(com.nsurely.common.BusinessTime.today())) {
             throw new IllegalArgumentException("The appointment expiry date is already in the past.");
         }
+        LocalDate licenceExpiry = date(body, "licenceExpiry", false);
+        if (licenceExpiry != null && licenceExpiry.isBefore(com.nsurely.common.BusinessTime.today())) {
+            throw new IllegalArgumentException("The licence has already expired.");
+        }
         Intermediary parent = null;
         String parentRef = optional(body, "parentRef", 20);
         if (parentRef != null) {
             parent = intermediary(parentRef);
         }
-        Intermediary row = new Intermediary(name, type, licence, expiry, parent, optional(body, "email", 150),
+        Intermediary row = new Intermediary(name, type, licence, licenceExpiry, expiry, parent, optional(body, "email", 150),
                 optional(body, "mobile", 40), user.getUsername());
         em.persist(row);
         em.flush();
         row.numbered();
-        return view(row, 0, BigDecimal.ZERO);
+        return view(row, 0, BigDecimal.ZERO, null);
     }
 
     /**
-     * Changes an appointment: status (SUSPENDED and LAPSED need a reason), expiry date and contact details. Existing
+     * Changes an appointment: status (SUSPENDED and LAPSED need a reason), expiry dates and contact details. Existing
      * assignments and the commission ledger are kept; a suspended or lapsed intermediary just takes no new business.
+     * SCRUM-83: neither the status nor an expiry date of a stopped appointment is changed here to get it going again;
+     * that takes a verified and approved reinstatement ({@link Reinstatements}).
      */
     @Transactional
     public DistributionViews.IntermediaryView updateIntermediary(String ref, JsonNode body) {
         AppUser user = user("MANAGE_DISTRIBUTION");
+        expiries.suspendIfExpired(ref);
         Intermediary row = intermediary(ref);
         String name = body.hasNonNull("name") ? required(body, "name", 150) : row.getName();
         String licence = body.hasNonNull("licenceNumber") ? required(body, "licenceNumber", 60) : row.getLicenceNumber();
@@ -143,24 +159,48 @@ public class DistributionService {
         }
         LocalDate expiry = body.hasNonNull("appointmentExpiry") ? date(body, "appointmentExpiry", true)
                 : row.getAppointmentExpiry();
+        LocalDate licenceExpiry = body.hasNonNull("licenceExpiry") ? date(body, "licenceExpiry", true)
+                : row.getLicenceExpiry();
+        boolean active = Intermediary.ACTIVE.equals(row.getStatus());
+        if (!active && !(expiry.equals(row.getAppointmentExpiry())
+                && java.util.Objects.equals(licenceExpiry, row.getLicenceExpiry()))) {
+            throw new ConflictException(row.getName() + "'s appointment is " + row.getStatus().toLowerCase(Locale.ROOT)
+                    + "; renewed expiry dates are given on a reinstatement request.");
+        }
+        String before = dates(row);
         String email = body.has("email") ? optional(body, "email", 150) : row.getEmail();
         String mobile = body.has("mobile") ? optional(body, "mobile", 40) : row.getMobile();
-        row.update(name, licence, expiry, email, mobile, user.getUsername());
+        row.update(name, licence, licenceExpiry, expiry, email, mobile, user.getUsername());
+        if (!before.equals(dates(row))) {
+            audit.record(user.getUsername(), "Intermediary expiry dates changed", "Intermediary", row.getRef(), null,
+                    new com.nsurely.audit.evidence.EvidenceChain.Detail(before, dates(row), null));
+        }
         if (body.hasNonNull("status")) {
             String status = upper(body.get("status").asText());
             if (!STATUSES.contains(status)) {
                 throw new IllegalArgumentException("Status must be ACTIVE, SUSPENDED or LAPSED.");
+            }
+            if (Intermediary.ACTIVE.equals(status) && !active) {
+                throw new ConflictException("Reinstating " + row.getName()
+                        + " needs renewed evidence, verified and approved by others. Ask for a reinstatement.");
             }
             String reason = optional(body, "reason", 500);
             if (!Intermediary.ACTIVE.equals(status) && reason == null) {
                 throw new IllegalArgumentException("Give a reason for " + (Intermediary.SUSPENDED.equals(status)
                         ? "suspending" : "lapsing") + " the appointment.");
             }
-            if (!status.equals(row.getStatus()) || reason != null) {
-                row.changeStatus(status, reason, user.getUsername());
+            if (!Intermediary.ACTIVE.equals(status)) {
+                String was = row.getStatus();
+                row.stop(status, reason, user.getUsername());
+                expiries.stopped(row.getId());
+                audit.record(user.getUsername(), Intermediary.SUSPENDED.equals(status) ? "Intermediary suspended"
+                        : "Intermediary lapsed", "Intermediary", row.getRef(), reason,
+                        new com.nsurely.audit.evidence.EvidenceChain.Detail("status=" + was, "status=" + status, null));
             }
         }
-        return view(row, openAssignments(row), unstatemented(row));
+        em.flush();
+        return view(row, openAssignments(row), unstatemented(row),
+                expiries.problem(row.getRef(), com.nsurely.common.BusinessTime.today()));
     }
 
     // ── policy assignments ────────────────────────────────────────────────────────────────────────
@@ -204,6 +244,7 @@ public class DistributionService {
             throw new IllegalArgumentException(intermediary.getName() + "'s appointment expired on "
                     + intermediary.getAppointmentExpiry() + "; no new policies can be assigned.");
         }
+        requireUnexpired(intermediary, from);
         Optional<PolicyAssignment> current = em.createQuery("select a from PolicyAssignment a"
                         + " where a.openPolicyRef = :ref", PolicyAssignment.class)
                 .setParameter("ref", policyRef)
@@ -277,6 +318,7 @@ public class DistributionService {
             throw new IllegalArgumentException(to.getName() + "'s appointment cannot take new business on "
                     + pending.getEffectiveFrom() + "; reject the transfer.");
         }
+        requireUnexpired(to, pending.getEffectiveFrom());
         // NS-21: re-checked on approval. A transfer that was eligible when asked for, but whose product no longer sells
         // through intermediaries, is not approved as an exception by accident.
         if (!pending.isChannelException()) {
@@ -320,6 +362,10 @@ public class DistributionService {
         if (!i.canTakeBusiness(day)) {
             return i.getName() + "'s appointment expired on " + i.getAppointmentExpiry()
                     + "; no new sales can be taken under it.";
+        }
+        String expired = expiries.problem(ref, day);
+        if (expired != null) {
+            return i.getName() + " cannot take new sales: " + expired + ".";
         }
         return null;
     }
@@ -603,10 +649,24 @@ public class DistributionService {
                 .collect(Collectors.toMap(InsurancePolicy::getRef, p -> p, (a, b) -> a));
     }
 
-    private static DistributionViews.IntermediaryView view(Intermediary i, long open, BigDecimal balance) {
+    /** SCRUM-83: a backdated assignment is refused too when something has expired by today. */
+    private void requireUnexpired(Intermediary intermediary, LocalDate from) {
+        String expired = expiries.problem(intermediary.getRef(), from);
+        if (expired != null) {
+            throw new IllegalArgumentException(intermediary.getName() + " cannot take new policies: " + expired + ".");
+        }
+    }
+
+    private static String dates(Intermediary i) {
+        return "licenceExpiry=" + i.getLicenceExpiry() + ", appointmentExpiry=" + i.getAppointmentExpiry();
+    }
+
+    private static DistributionViews.IntermediaryView view(Intermediary i, long open, BigDecimal balance,
+            String expired) {
         Intermediary parent = i.getParent();
         return new DistributionViews.IntermediaryView(i.getRef(), i.getName(), i.getType(), i.getLicenceNumber(),
-                i.getStatus(), i.getStatusReason(), i.getAppointmentExpiry(), i.canTakeBusiness(com.nsurely.common.BusinessTime.today()),
+                i.getStatus(), i.getStatusReason(), i.getAppointmentExpiry(), i.getLicenceExpiry(),
+                expired == null && i.canTakeBusiness(com.nsurely.common.BusinessTime.today()), expired,
                 parent == null ? null : parent.getRef(), parent == null ? null : parent.getName(), i.getEmail(),
                 i.getMobile(), open, balance, i.getCreatedBy(), i.getCreatedAt(), i.getUpdatedBy(), i.getUpdatedAt());
     }

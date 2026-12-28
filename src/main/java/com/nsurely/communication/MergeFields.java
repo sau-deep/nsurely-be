@@ -35,7 +35,9 @@ final class MergeFields {
             Events.COMMISSION_PAID, Set.of("statementRef", "amount"),
             // NS-SH09B-001: a renewal notice to the scheme's broker carries the scheme reference and dates only.
             Events.SCHEME_RENEWED, Set.of("schemeRef", "policyYear", "renewalDate"),
-            Events.COVER_LAPSED, Set.of("coverEndedOn"));
+            Events.COVER_LAPSED, Set.of("coverEndedOn"),
+            Events.INTERMEDIARY_EXPIRY_REMINDER, Set.of("expiringItem", "expiresOn"),
+            Events.INTERMEDIARY_SUSPENDED, Set.of("expiringItem", "suspendedOn"));
 
     /** What a lender-audience template may show: its own loan references, never borrower health or claim detail. */
     private static final Set<String> LENDER_SAFE = Set.of("loanRef", "lenderRef", "lenderLoanId", "policyRef",
@@ -67,6 +69,8 @@ final class MergeFields {
                 List.of("loanRef", "lenderRef", "lenderLoanId", "policyRef", "customerName", "disbursementDate"));
         // NS-SH09B-001: lapse and renewal are in the event-to-recipient matrix.
         BY_EVENT.put(Events.COVER_LAPSED, List.of("policyRef", "customerName", "product", "coverEndedOn"));
+        BY_EVENT.put(Events.INTERMEDIARY_EXPIRY_REMINDER, List.of("intermediaryRef", "expiringItem", "expiresOn"));
+        BY_EVENT.put(Events.INTERMEDIARY_SUSPENDED, List.of("intermediaryRef", "expiringItem", "suspendedOn"));
         BY_EVENT.put(Events.SCHEME_RENEWED,
                 List.of("schemeRef", "policyYear", "renewalDate", "rateChangePercent", "intermediaryRef"));
     }
