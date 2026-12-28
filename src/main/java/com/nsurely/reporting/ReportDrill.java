@@ -125,7 +125,8 @@ public class ReportDrill {
                 new String[] {"customer", "Name"}, new String[] {"date_of_birth", "Date of birth"},
                 new String[] {"status", "Status"}, new String[] {"accepted", "Accepted cover"},
                 new String[] {"pending", "Pending cover"});
-        String memberCols = "select s.record_ref scheme, m.member_key member, concat(concat(m.first_name, ' '),"
+        // MEMBER is an operator word in MySQL (MEMBER OF): the alias must be quoted.
+        String memberCols = "select s.record_ref scheme, m.member_key as `member`, concat(concat(m.first_name, ' '),"
                 + " m.last_name) customer, m.date_of_birth, m.member_status status, m.accepted_cover accepted,"
                 + " m.pending_cover pending from grp_member m join ins_scheme s on s.id = m.scheme_id where";
         add("group.members", new Spec("Covered member lives", "READ_SCHEME", "active_lives", memberColumns,

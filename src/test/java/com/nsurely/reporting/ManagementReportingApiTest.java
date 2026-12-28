@@ -180,6 +180,18 @@ class ManagementReportingApiTest {
                 .andExpect(jsonPath("$[?(@.kind == 'PARTNER')].scope").value(hasItem("Intermediary " + agentRef + " only")));
     }
 
+    /** SCRUM-64: employer and lender exports hold their own records, whatever scope the request names. */
+    @Test
+    void employerAndLenderExportsHoldOnlyTheirOwnRecords() throws Exception {
+        PartnerExports.assertIsolated(mockMvc, jdbc);
+    }
+
+    /** SCRUM-64: a partner whose portal access is closed cannot export, and nothing is logged as exported. */
+    @Test
+    void aPartnerWithClosedPortalAccessCannotExport() throws Exception {
+        PartnerExports.assertClosedAccessRefused(mockMvc, jdbc);
+    }
+
     private String report(String query) throws Exception {
         return mockMvc.perform(get("/reports/management" + query).with(signedIn("admin", "password")))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
