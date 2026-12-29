@@ -58,6 +58,16 @@ public class DistributionExtrasController {
         return extras.runPersistency(body);
     }
 
+    @PostMapping("/historical-reviews/{policy}/request")
+    public Map<String, Object> requestReview(@PathVariable String policy, @RequestBody JsonNode body) {
+        return extras.historicalReview(policy, body, false);
+    }
+
+    @PostMapping("/historical-reviews/{policy}/approve")
+    public Map<String, Object> approveReview(@PathVariable String policy, @RequestBody JsonNode body) {
+        return extras.historicalReview(policy, body, true);
+    }
+
     @GetMapping("/reconciliation")
     public Map<String, Object> reconciliation(@RequestParam(required = false) String from,
             @RequestParam(required = false) String to) {

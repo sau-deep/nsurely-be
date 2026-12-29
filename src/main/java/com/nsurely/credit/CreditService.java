@@ -820,6 +820,7 @@ public class CreditService {
         data.put("cause", l.claimCause);
         data.put("lenderAmount", l.lenderAmount);
         data.put("surplusAmount", l.estateAmount == null ? BigDecimal.ZERO : l.estateAmount);
+        data.put("amount", l.lenderAmount.add(l.estateAmount == null ? BigDecimal.ZERO : l.estateAmount));
         data.put("paymentReference", l.claimPaidReference);
         data.put("product", PRODUCT);
         outbox.publish(Events.CREDIT_CLAIM_PAID, l.ref, data, user.getUsername());

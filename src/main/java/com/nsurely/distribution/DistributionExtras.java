@@ -243,6 +243,66 @@ public class DistributionExtras {
         return reconciliation(null, null);
     }
 
+    @org.springframework.beans.factory.annotation.Value("${nsurely.insurer.environment:}")
+    private String environment;
+
+    @org.springframework.beans.factory.annotation.Value("${nsurely.payments.public-base-url:}")
+    private String publicBase;
+
+    // Demo-only historical review. No transfer, new accrual, journal or standing exception is created.
+    @Transactional
+    public Map<String, Object> historicalReview(String policy, JsonNode body, boolean approve) {
+        AppUser actor = user(approve ? "APPROVE_COMMISSION_STATEMENT" : "MANAGE_DISTRIBUTION");
+        if (!"test".equals(environment) || !"https://nsurely.diva-it.in/api".equals(publicBase)) {
+            throw new NotFoundException("Demo review unavailable");
+        }
+        String reason = required(body, "reason");
+        if (reason.length() < 15 || reason.length() > 500 || !body.path("lines").isArray()
+                || body.path("lines").isEmpty() || body.path("lines").size() > 100) {
+            throw new InvalidFieldException("lines", "List historical lines and a reason of 15 to 500 characters.");
+        }
+        String who = actor.getUsername();
+        BigDecimal total = BigDecimal.ZERO;
+        for (JsonNode line : body.path("lines")) {
+            String ref = required(line, "ref");
+            BigDecimal amount = new BigDecimal(required(line, "amount"));
+            List<Long> ids = jdbc.queryForList("select c.id from dist_commission c join dist_intermediary i"
+                    + " on i.id=c.intermediary_id where c.record_ref=? and c.policy_ref=? and i.record_ref=?"
+                    + " and c.amount=? and c.line_kind='ACCRUAL' and c.rule_id is not null"
+                    + " and c.premium_date < ? and c.status in ('PAID','STATEMENTED') for update",
+                    Long.class, ref, policy, required(body, "intermediary"), amount, com.nsurely.common.BusinessTime.today());
+            if (ids.size() != 1) {
+                throw new InvalidFieldException("lines", "Historical accrual does not match: " + ref);
+            }
+            Long id = ids.get(0);
+            int changed;
+            if (!approve) {
+                if (jdbc.queryForObject("select count(*) from dist_historical_review where commission_id=?",
+                        Integer.class, id) != 0) {
+                    throw new com.nsurely.common.exception.ConflictException("Review already exists for " + ref);
+                }
+                changed = jdbc.update("insert into dist_historical_review (commission_id, policy_ref, intermediary_id,"
+                        + " premium_date, amount, reason, requested_by, requested_at)"
+                        + " select id, policy_ref, intermediary_id, premium_date, amount, ?, ?, current_timestamp"
+                        + " from dist_commission where id=?", reason, who, id);
+            } else {
+                changed = jdbc.update("update dist_historical_review set approved_by=?, approved_at=current_timestamp"
+                        + " where commission_id=? and requested_by<>? and approved_by is null and reason=?"
+                        + " and policy_ref=? and amount=? and premium_date=(select premium_date from dist_commission where id=?)"
+                        + " and intermediary_id=(select intermediary_id from dist_commission where id=?)",
+                        who, id, who, reason, policy, amount, id, id);
+            }
+            if (changed != 1) {
+                throw new com.nsurely.common.exception.ConflictException("A matching pending request by another user is required.");
+            }
+            total = total.add(amount);
+            audit.record(who, approve ? "Historical demo exception approved" : "Historical demo exception requested",
+                    "Commission", ref, policy + " " + amount + " " + reason);
+        }
+        return Map.of("policy", policy, "status", approve ? "APPROVED" : "PENDING",
+                "lines", body.path("lines").size(), "amount", total);
+    }
+
     @Transactional(readOnly = true)
     public Map<String, Object> reconciliation(String from, String to) {
         user("READ_DISTRIBUTION");

@@ -326,6 +326,12 @@ public class Subledger {
 
     private static BigDecimal safeAmount(DomainEvent event, String field) {
         try {
+            // Earlier CreditClaimPaid events stored the two payee amounts separately.
+            if (com.nsurely.integration.Events.CREDIT_CLAIM_PAID.equals(event.eventType())
+                    && "amount".equals(field) && event.text(field) == null) {
+                return event.amount("lenderAmount").add(event.amount("surplusAmount"))
+                        .setScale(2, RoundingMode.HALF_UP);
+            }
             return event.amount(field).setScale(2, RoundingMode.HALF_UP);
         } catch (NumberFormatException ex) {
             return BigDecimal.ZERO;

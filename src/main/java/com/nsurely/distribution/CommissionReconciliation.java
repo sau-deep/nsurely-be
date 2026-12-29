@@ -59,11 +59,18 @@ public class CommissionReconciliation {
         out.put("unmatchedReversals", jdbc.queryForList("select o.record_ref original, o.amount amount,"
                 + " r.record_ref reversal, r.amount reversed from dist_commission o"
                 + " join dist_commission r on r.reverses_id = o.id where r.amount + o.amount <> 0"));
+        // A reviewed line is excluded only while its identity, parties, date and value still match.
+        // Never alter the assignment or the accrual engine's channel eligibility.
+        List<Long> reviewed = jdbc.queryForList("select c.id from dist_commission c join dist_historical_review h"
+                + " on h.commission_id=c.id and h.policy_ref=c.policy_ref and h.intermediary_id=c.intermediary_id"
+                + " and h.premium_date=c.premium_date and h.amount=c.amount where h.approved_at is not null"
+                + " and h.approved_by <> h.requested_by", Long.class);
         List<Map<String, Object>> ineligible = new ArrayList<>();
         for (Object[] row : em.createQuery("select c.policyRef, c.product, c.intermediary, min(c.premiumDate),"
                 + " sum(c.amount) from Commission c where c.kind = :accrual and c.ruleId is not null"
-                + " and c.premiumDate is not null group by c.policyRef, c.product, c.intermediary", Object[].class)
-                .setParameter("accrual", Commission.ACCRUAL).getResultList()) {
+                + " and c.premiumDate is not null and c.id not in :reviewed group by c.policyRef, c.product, c.intermediary", Object[].class)
+                .setParameter("accrual", Commission.ACCRUAL)
+                .setParameter("reviewed", reviewed.isEmpty() ? List.of(-1L) : reviewed).getResultList()) {
             String policy = (String) row[0];
             Intermediary intermediary = (Intermediary) row[2];
             boolean excepted = !em.createQuery("select a.id from PolicyAssignment a where a.policyRef = :p"

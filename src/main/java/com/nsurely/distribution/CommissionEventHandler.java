@@ -102,7 +102,7 @@ public class CommissionEventHandler implements DomainEventHandler {
         Premium premium = new Premium(event.eventId(), event.text("policyRef"), event.text("product"),
                 event.amount("amount").setScale(2, RoundingMode.HALF_UP),
                 event.flag("firstPremium") ? Commission.INITIAL : Commission.RENEWAL, event.text("receiptRef"),
-                event.occurredAt().toLocalDate());
+                com.nsurely.common.BusinessTime.dateOf(event.occurredAt()));
         Outcome outcome = accrue(premium, event.correlationId());
         if (outcome.problemCode() != null) {
             CommissionException exception = new CommissionException(premium.policyRef(), premium.product(),
@@ -450,7 +450,7 @@ public class CommissionEventHandler implements DomainEventHandler {
      * initial commission (renewal commission is kept). The period is the agreement's, else the demo default.
      */
     private void lapsed(DomainEvent event) {
-        LocalDate lapsedOn = date(event.text("terminatedOn"), event.occurredAt().toLocalDate());
+        LocalDate lapsedOn = date(event.text("terminatedOn"), com.nsurely.common.BusinessTime.dateOf(event.occurredAt()));
         for (Commission original : open(event.text("policyRef"))) {
             if (!Commission.INITIAL.equals(original.getBasis())) {
                 continue;
