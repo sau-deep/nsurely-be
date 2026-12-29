@@ -550,6 +550,8 @@ public final class ApiAccessRules {
             rule(POST, "/distribution/commission-rules", anyOf("MANAGE_DISTRIBUTION")),
             rule(POST, "/distribution/commission-rules/*/approve", anyOf("APPROVE_COMMISSION_RULE")),
             rule(POST, "/distribution/commission-rules/*/reject", anyOf("APPROVE_COMMISSION_RULE")),
+            rule(POST, "/distribution/historical-reviews/*/request", anyOf("MANAGE_DISTRIBUTION")),
+            rule(POST, "/distribution/historical-reviews/*/approve", anyOf("APPROVE_COMMISSION_STATEMENT")),
             rule(POST, "/distribution/assignments", anyOf("MANAGE_DISTRIBUTION")),
             rule(POST, "/distribution/statements", anyOf("ISSUE_COMMISSION_STATEMENT")),
             rule(POST, "/distribution/statements/*/pay", anyOf("PAY_COMMISSION")),

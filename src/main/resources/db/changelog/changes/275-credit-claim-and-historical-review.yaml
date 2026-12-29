@@ -1,0 +1,32 @@
+databaseChangeLog:
+  - changeSet:
+      id: 275-credit-claim-rule
+      author: nsurely
+      changes:
+        - sql:
+            sql: >-
+              INSERT INTO fin_posting_rule (event_type, debit_account, credit_account, amount_field, business_domain,
+              description, status, version, updated_by, updated_at, effective_from, approval_status, approved_by,
+              approved_at)
+              SELECT 'CreditClaimPaid', '5000', '1000', 'amount', 'INDIVIDUAL', 'Credit life claim benefit paid',
+              'ACTIVE', 1, 'system', CURRENT_TIMESTAMP, DATE '2000-01-01', 'APPROVED', 'system', CURRENT_TIMESTAMP
+              WHERE NOT EXISTS (SELECT 1 FROM fin_posting_rule WHERE event_type = 'CreditClaimPaid')
+  - changeSet:
+      id: 275-historical-commission-review
+      author: nsurely
+      changes:
+        - sql:
+            sql: >-
+              CREATE TABLE dist_historical_review (
+                commission_id BIGINT PRIMARY KEY REFERENCES dist_commission(id),
+                policy_ref VARCHAR(20) NOT NULL,
+                intermediary_id BIGINT NOT NULL,
+                premium_date DATE NOT NULL,
+                amount DECIMAL(15,2) NOT NULL,
+                reason VARCHAR(500) NOT NULL,
+                requested_by VARCHAR(100) NOT NULL,
+                requested_at TIMESTAMP NOT NULL,
+                approved_by VARCHAR(100),
+                approved_at TIMESTAMP NULL,
+                CHECK (approved_by IS NULL OR approved_by <> requested_by)
+              )

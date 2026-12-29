@@ -620,3 +620,6 @@ databaseChangeLog:
   - include:
       file: changes/274-intermediary-expiry-reinstatement.yaml
       relativeToChangelogFile: true
+  - include:
+      file: changes/275-credit-claim-and-historical-review.yaml
+      relativeToChangelogFile: true
