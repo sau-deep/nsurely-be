@@ -234,7 +234,30 @@ public final class PortfolioViews {
             String ageBasis,
             // D02: the rating basis whose factors priced the main insured, and which factors applied (null if none).
             String ratingBasis,
-            String rating
+            String rating,
+            // SCRUM-67: why there is no rate version, for staff and partners (null when rated, and in the shop).
+            FlatRateView flatRate
+    ) {
+        /** The same price without the insurer's own pricing evidence, as a customer sees it. */
+        QuoteView forCustomer() {
+            return new QuoteView(product, tier, cover, rated, rateTableVersion, lives, premium, effectiveDate, currency,
+                    productVersion, ageBasis, ratingBasis, rating, null);
+        }
+    }
+
+    /**
+     * SCRUM-67: the basis of a flat plan premium: the reason no rates apply and the recorded plan revision whose terms
+     * are on sale (null when none matches them). {@code actuarialApprovalRecorded} is false for every flat premium
+     * today: no release or plan edit asks for an actuarial sign-off, so none is ever claimed here.
+     */
+    public record FlatRateView(
+            String reason,
+            String premiumFrequency,
+            Integer planRevision,
+            String revisionSource,
+            String configuration,
+            java.time.LocalDate revisionRecordedOn,
+            boolean actuarialApprovalRecorded
     ) {
     }
 

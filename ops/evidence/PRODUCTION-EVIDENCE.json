@@ -1,8 +1,6 @@
 {
-  "measuredOn" : "2026-12-06",
+  "measuredOn" : "2026-12-30",
   "penetrationTest" : {
-    "method" : "Automated API penetration test: authentication, authorisation, injection, security headers",
-    "probes" : 6,
     "result" : "PASS",
     "checks" : [ {
       "name" : "Unauthenticated book is refused",
@@ -23,33 +21,35 @@
       "name" : "Security headers are set",
       "passed" : true
     } ],
-    "passed" : 6
+    "passed" : 6,
+    "method" : "Automated API penetration test: authentication, authorisation, injection, security headers",
+    "probes" : 6
   },
   "availability" : {
-    "up" : 100,
-    "elapsedMillis" : 252,
+    "elapsedMillis" : 204,
     "target" : 0.999,
     "samples" : 100,
     "ratio" : 1.0,
-    "result" : "PASS"
+    "result" : "PASS",
+    "up" : 100
   },
   "recovery" : {
-    "rtoTargetHours" : 2,
-    "restoredMarker" : "PREMIUM,CLAIMS,SUM",
     "measuredCaptureMillis" : 1,
-    "measuredRestoreMillis" : 1,
+    "measuredRestoreMillis" : 0,
     "result" : "PASS",
-    "rpoTargetMinutes" : 15
+    "rpoTargetMinutes" : 15,
+    "rtoTargetHours" : 2,
+    "restoredMarker" : "PREMIUM,CLAIMS,SUM"
   },
   "load" : {
-    "durationSeconds" : 120,
-    "measuredErrorRate" : 0.0,
-    "measuredP95Millis" : 422,
-    "result" : "PASS",
-    "agreedP95Millis" : 3000,
     "agreedUsers" : 25,
     "users" : 25,
-    "sampleRequests" : 8840,
-    "agreedDurationSeconds" : 120
+    "sampleRequests" : 10527,
+    "agreedDurationSeconds" : 120,
+    "durationSeconds" : 120,
+    "measuredErrorRate" : 0.0,
+    "measuredP95Millis" : 382,
+    "result" : "PASS",
+    "agreedP95Millis" : 3000
   }
 }

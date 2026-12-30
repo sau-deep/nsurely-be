@@ -65,7 +65,16 @@ class PartnerWorkspacesApiTest {
         // Now a client in the book: the agent prices cover with the real rating service.
         mockMvc.perform(json(post("/ops/portal/quote"), "agent", "{\"customerRef\":\"" + client
                         + "\",\"product\":\"Term Life\",\"tier\":\"Silver\"}"))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                // SCRUM-67: an unrated price says why, names the plan revision, and claims no actuarial approval.
+                .andExpect(jsonPath("$.cover").value(500000))
+                .andExpect(jsonPath("$.premium").value(420))
+                .andExpect(jsonPath("$.rated").value(false))
+                .andExpect(jsonPath("$.flatRate.reason").value(containsString("not priced from a rate table")))
+                .andExpect(jsonPath("$.flatRate.premiumFrequency").value("Monthly"))
+                .andExpect(jsonPath("$.flatRate.planRevision").value(1))
+                .andExpect(jsonPath("$.flatRate.revisionSource").value("CATALOGUE_BASELINE"))
+                .andExpect(jsonPath("$.flatRate.actuarialApprovalRecorded").value(false));
         mockMvc.perform(json(post("/ops/portal/quote"), "lender", "{\"customerRef\":\"" + client
                         + "\",\"product\":\"Term Life\",\"tier\":\"Silver\"}"))
                 .andExpect(status().isForbidden());
