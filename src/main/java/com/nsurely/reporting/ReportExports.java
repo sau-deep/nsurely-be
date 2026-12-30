@@ -3,7 +3,7 @@ package com.nsurely.reporting;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.nsurely.audit.evidence.EvidenceChain;
 import com.nsurely.common.exception.InvalidFieldException;
-import com.nsurely.common.exception.NotFoundException;
+import com.nsurely.ops.OpsService;
 import com.nsurely.security.domain.AppUser;
 import com.nsurely.security.exception.NoAuthorizationException;
 import com.nsurely.security.service.PlatformSecurityContext;
@@ -37,16 +37,18 @@ public class ReportExports {
     private final ReportDrill drill;
     private final ReportingService reporting;
     private final EvidenceChain audit;
+    private final OpsService ops;
     private final int largeRows;
 
     public ReportExports(JdbcTemplate jdbc, PlatformSecurityContext security, ReportDrill drill,
-            ReportingService reporting, EvidenceChain audit,
+            ReportingService reporting, EvidenceChain audit, OpsService ops,
             @Value("${nsurely.reporting.large-export-rows:1000}") int largeRows) {
         this.jdbc = jdbc;
         this.security = security;
         this.drill = drill;
         this.reporting = reporting;
         this.audit = audit;
+        this.ops = ops;
         this.largeRows = largeRows;
     }
 
@@ -118,7 +120,8 @@ public class ReportExports {
     /**
      * AT-SH13-03: a partner's portfolio export. Whatever template is asked for (MY_BOOK or the broader ALL_POLICIES),
      * the rows are those of the partner the login is tied to: an agent's assigned and sold policies, an employer's
-     * scheme members, a lender's loans.
+     * scheme members, a lender's loans. The login must pass the same check as the portal itself, so an ended link or a
+     * suspended or closed partner exports nothing (SCRUM-64).
      */
     @Transactional
     public Map<String, Object> partnerPortfolio(String template) {
@@ -128,24 +131,22 @@ public class ReportExports {
         if (!PARTNER_TEMPLATES.contains(requested)) {
             throw new InvalidFieldException("template", "template must be one of " + PARTNER_TEMPLATES + ".");
         }
-        List<Map<String, Object>> account = jdbc.queryForList("select portal_type, scope_ref from portal_account"
-                + " where username = ?", user.getUsername());
-        if (account.isEmpty()) {
-            throw new NoAuthorizationException("This login is not linked to an agent, employer or lender.");
-        }
-        String type = String.valueOf(value(account.get(0), "portal_type"));
-        String scope = String.valueOf(value(account.get(0), "scope_ref"));
+        Map<String, Object> account = ops.partnerAccount(user);
+        String type = String.valueOf(account.get("portalType"));
+        String scope = String.valueOf(account.get("scopeRef"));
         List<Map<String, Object>> rows = switch (type) {
             case "AGENT" -> jdbc.queryForList("select p.record_ref policy, p.customer_name customer, p.product, p.status,"
                     + " p.amount sum_assured, p.premium from ins_policy p where p.record_ref in (select a.policy_ref from"
                     + " dist_policy_assignment a join dist_intermediary i on i.id = a.intermediary_id where"
                     + " i.record_ref = ? and a.ended_on is null) or p.application_ref in (select ap.record_ref from"
                     + " ins_application ap where ap.intermediary_code = ?) order by p.record_ref", scope, scope);
-            case "EMPLOYER" -> jdbc.queryForList("select m.member_key member, m.first_name, m.last_name,"
+            // MEMBER is an operator word in MySQL (MEMBER OF): the alias must be quoted.
+            case "EMPLOYER" -> jdbc.queryForList("select m.member_key as `member`, m.first_name, m.last_name,"
                     + " m.member_status status, m.accepted_cover, m.pending_cover from grp_member m join ins_scheme s on"
                     + " s.id = m.scheme_id where s.record_ref = ? order by m.member_key", scope);
-            default -> jdbc.queryForList("select record_ref loan, lender_loan_id, borrower_name, balance, status,"
+            case "LENDER" -> jdbc.queryForList("select record_ref loan, lender_loan_id, borrower_name, balance, status,"
                     + " policy_ref from crd_loan where lender_ref = ? order by record_ref", scope);
+            default -> throw new NoAuthorizationException("This login is not linked to an agent, employer or lender.");
         };
         List<Map<String, Object>> clean = rows.stream().map(ReportExports::lowerKeys).toList();
         String scopeText = switch (type) {
@@ -225,15 +226,6 @@ public class ReportExports {
             out.put(e.getKey().toLowerCase(Locale.ROOT), e.getValue());
         }
         return out;
-    }
-
-    private static Object value(Map<String, Object> row, String column) {
-        for (Map.Entry<String, Object> e : row.entrySet()) {
-            if (e.getKey().equalsIgnoreCase(column)) {
-                return e.getValue();
-            }
-        }
-        throw new NotFoundException(column);
     }
 
     private static String clip(String value, int max) {
