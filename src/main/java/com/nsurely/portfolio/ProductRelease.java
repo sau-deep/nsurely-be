@@ -362,6 +362,17 @@ public class ProductRelease {
         }
     }
 
+    /** SCRUM-67: why {@code tier} is sold without a rate version, and the plan revision that set its premium. */
+    PortfolioViews.FlatRateView flatRate(CoverTier tier) {
+        Optional<PlanChangeControl.RecordedRevision> revision = planChanges.flatRevisionOnSale(tier);
+        return new PortfolioViews.FlatRateView("The " + tier.getName() + " plan is not priced from a rate table, so its flat"
+                + " plan premium applies.", tier.getPremiumFrequency(),
+                revision.map(PlanChangeControl.RecordedRevision::revision).orElse(null),
+                revision.map(PlanChangeControl.RecordedRevision::source).orElse(null),
+                revision.filter(r -> r.configRef() != null).map(r -> r.configRef() + " v" + r.configVersion()).orElse(null),
+                revision.map(r -> r.recordedAt().toLocalDate()).orElse(null), false);
+    }
+
     /** The plan's terms after a direct edit, kept as its next revision (issued policies keep theirs). */
     void recordPlanEdit(CoverTier tier, String actor) {
         Optional<RateTable> table = planChanges.rateTableFor(tier);

@@ -224,6 +224,27 @@ public class PlanChangeControl {
         return next;
     }
 
+    /** One recorded plan revision: where its terms came from and when they were recorded. */
+    record RecordedRevision(int revision, String source, String configRef, Integer configVersion,
+            LocalDateTime recordedAt) {
+    }
+
+    /**
+     * SCRUM-67: the latest revision that recorded the flat terms {@code tier} is on sale at. A scheduled release that
+     * has not taken effect is not on sale, and a revision with other terms is never offered as their record.
+     */
+    Optional<RecordedRevision> flatRevisionOnSale(CoverTier tier) {
+        return jdbc.query("select r.revision_no, r.source, r.config_ref, r.config_version, r.recorded_at"
+                + " from prod_plan_revision r where r.tier_id = ? and r.cover_amount = ? and r.premium = ?"
+                + " and r.premium_frequency = ? and r.rate_table_ref is null"
+                + " and not (r.source = 'SCHEDULED_RELEASE' and exists (select 1 from ins_product_config c"
+                + " where c.record_ref = r.config_ref and c.status in (?, ?))) order by r.revision_no desc",
+                (rs, n) -> new RecordedRevision(rs.getInt(1), rs.getString(2), rs.getString(3),
+                        rs.getObject(4) == null ? null : rs.getInt(4), rs.getTimestamp(5).toLocalDateTime()),
+                tier.getId(), tier.getCoverAmount(), tier.getPremium(), tier.getPremiumFrequency(),
+                ProductRelease.SCHEDULED, ProductRelease.WITHDRAWN).stream().findFirst();
+    }
+
     private static String clip(String value, int max) {
         return value == null || value.length() <= max ? value : value.substring(0, max);
     }

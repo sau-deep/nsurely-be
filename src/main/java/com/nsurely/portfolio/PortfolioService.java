@@ -1855,7 +1855,7 @@ public class PortfolioService {
         if (scope != null) {
             throw new IllegalArgumentException(scope);
         }
-        return quote(customerForLogin(), text(body, "product"), text(body, "tier"), body);
+        return quote(customerForLogin(), text(body, "product"), text(body, "tier"), body).forCustomer();
     }
 
     private PortfolioViews.QuoteView quote(CustomerAccount customer, String product, String tierName, JsonNode body) {
@@ -1944,7 +1944,8 @@ public class PortfolioService {
                 price.map(p -> "AGE_" + p.ageBasis()).orElse("NOT_RATED (flat premium)"),
                 price.map(RateTableService.PolicyPrice::ratingBasis).orElse(null),
                 price.flatMap(p -> p.lines().stream().filter(l -> l.rating() != null).findFirst())
-                        .map(RateTableService.PricedLife::rating).orElse(null));
+                        .map(RateTableService.PricedLife::rating).orElse(null),
+                price.isPresent() ? null : productRelease.flatRate(tier));
     }
 
     /** KYC review: VERIFIED (the default) or FAILED with a reason the customer sees. */
