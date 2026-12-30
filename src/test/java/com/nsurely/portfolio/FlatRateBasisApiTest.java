@@ -62,7 +62,9 @@ class FlatRateBasisApiTest {
         jdbc.update("update ins_product_config set status = ? where record_ref = ?", status, config);
 
         // Terms no revision recorded: the quote still prices, and names no revision rather than a wrong one.
-        jdbc.update("update ins_cover_tier set premium = 795 where id = " + GOLD);
+        // The id is read first: MySQL refuses an update that selects from the table it changes.
+        Long gold = jdbc.queryForObject("select id from ins_cover_tier where id = " + GOLD, Long.class);
+        jdbc.update("update ins_cover_tier set premium = 795 where id = ?", gold);
         quote(customer, "Term Life", "Gold")
                 .andExpect(jsonPath("$.premium").value(795))
                 .andExpect(jsonPath("$.flatRate.reason").isNotEmpty())
