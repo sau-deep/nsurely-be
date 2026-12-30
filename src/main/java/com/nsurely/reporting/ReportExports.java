@@ -5,6 +5,7 @@ import com.nsurely.audit.evidence.EvidenceChain;
 import com.nsurely.common.exception.InvalidFieldException;
 import com.nsurely.ops.OpsService;
 import com.nsurely.security.domain.AppUser;
+import com.nsurely.security.exception.NoAuthorizationException;
 import com.nsurely.security.service.PlatformSecurityContext;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -143,8 +144,9 @@ public class ReportExports {
             case "EMPLOYER" -> jdbc.queryForList("select m.member_key as `member`, m.first_name, m.last_name,"
                     + " m.member_status status, m.accepted_cover, m.pending_cover from grp_member m join ins_scheme s on"
                     + " s.id = m.scheme_id where s.record_ref = ? order by m.member_key", scope);
-            default -> jdbc.queryForList("select record_ref loan, lender_loan_id, borrower_name, balance, status,"
+            case "LENDER" -> jdbc.queryForList("select record_ref loan, lender_loan_id, borrower_name, balance, status,"
                     + " policy_ref from crd_loan where lender_ref = ? order by record_ref", scope);
+            default -> throw new NoAuthorizationException("This login is not linked to an agent, employer or lender.");
         };
         List<Map<String, Object>> clean = rows.stream().map(ReportExports::lowerKeys).toList();
         String scopeText = switch (type) {

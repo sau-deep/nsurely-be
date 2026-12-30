@@ -60,6 +60,9 @@ final class PartnerExports {
                 scope(jdbc, "employer"));
         refusedWhile(mockMvc, jdbc, "lender", "is not active", "update crd_lender set active = false where record_ref"
                 + " = ?", "update crd_lender set active = true where record_ref = ?", scope(jdbc, "lender"));
+        // A link of an unknown kind is refused, never treated as a lender's.
+        refusedWhile(mockMvc, jdbc, "lender", "not linked", "update portal_account set portal_type = 'OTHER' where"
+                + " username = ?", "update portal_account set portal_type = 'LENDER' where username = ?", "lender");
     }
 
     private static void refusedWhile(MockMvc mockMvc, JdbcTemplate jdbc, String login, String reason, String close,

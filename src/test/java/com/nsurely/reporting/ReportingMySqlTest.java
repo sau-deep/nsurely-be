@@ -41,7 +41,7 @@ class ReportingMySqlTest {
     static void mysql(DynamicPropertyRegistry registry) {
         String schema = "nsurely_it_" + UUID.randomUUID().toString().substring(0, 8);
         registry.add("spring.datasource.url", () -> System.getenv("NSURELY_IT_MYSQL_URL") + schema
-                + "?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=UTC");
+                + "?createDatabaseIfNotExist=true&sslMode=REQUIRED&serverTimezone=UTC");
         registry.add("spring.datasource.driver-class-name", () -> "com.mysql.cj.jdbc.Driver");
         registry.add("spring.datasource.username", () -> env("NSURELY_IT_MYSQL_ADMIN_USER"));
         registry.add("spring.datasource.password", () -> env("NSURELY_IT_MYSQL_ADMIN_PASSWORD"));
