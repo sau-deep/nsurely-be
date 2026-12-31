@@ -43,7 +43,8 @@ following period: two receipts, two ledger entries and two `PremiumReceived` com
   - Any other method needs `offMandateReason` (400 otherwise). The workflow log records it as "Premium Off Mandate".
   - The same applies while the mandate's collection for the period is with the bank (SUBMITTED or PENDING), so the
     bank's answer goes to suspense instead of a double receipt.
-- **The advance cap.** A period is payable now only if it starts no more than N months from today. N comes from:
+- **The advance cap.** A period is payable from N calendar months before it starts, the quoted `payableFrom`, and is
+  refused before that date. N comes from:
   1. `prod_servicing_rule.max_advance_months` (per product), otherwise
   2. the control `payment.advance_months_staff` (staff) or `payment.advance_months_portal` (portal). Both default
      to 1, within 0 to 24.
@@ -165,4 +166,6 @@ reads the quote and sends a key and reference.
 
 - Transactions created before migration 265 have no key or reference. Their replays are covered only by the
   filter's 72-hour store.
-- The advance limit counts whole months from the business date (Africa/Gaborone).
+- The advance limit counts calendar months back from the period's start, and compares that date with the business
+  date (Africa/Gaborone). When the earlier month is shorter, its last day is used: with a limit of 1, a period
+  starting 31 March 2027 is payable from 28 February 2027.

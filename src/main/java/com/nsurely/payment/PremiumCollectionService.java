@@ -136,7 +136,7 @@ public class PremiumCollectionService {
             blocked = inFlight;
         }
         Integer limit = advanceMonths(policy, channel);
-        LocalDate payableFrom = limit == null ? null : period.start().minusMonths(limit);
+        LocalDate payableFrom = payableFrom(period, limit);
         boolean beyond = beyondLimit(period, limit);
         boolean needsException = false;
         if (blocked == null && beyond) {
@@ -544,14 +544,24 @@ public class PremiumCollectionService {
         return Math.max(0, controls.valueOf(key.key()).intValue());
     }
 
+    /**
+     * The first business date a period may be paid: its start less the limit in calendar months, or the month's last
+     * day when that month is shorter (31 March less one month is 28 February). Null when there is no limit. The date
+     * quoted, the refusal and its text all use this: counting forward from today instead gives other month-end dates.
+     */
+    private static LocalDate payableFrom(PolicyWorkflow.Period period, Integer limit) {
+        return limit == null ? null : period.start().minusMonths(limit);
+    }
+
     private static boolean beyondLimit(PolicyWorkflow.Period period, Integer limit) {
-        return limit != null && period.start().isAfter(BusinessTime.today().plusMonths(limit));
+        LocalDate from = payableFrom(period, limit);
+        return from != null && BusinessTime.today().isBefore(from);
     }
 
     private static String advanceRefusal(PolicyWorkflow.Period period, Integer limit) {
         return "Your next premium is for the period from " + period.start() + ". You can pay a premium at most "
                 + limit + " month(s) before its period starts, so this one can be paid from "
-                + period.start().minusMonths(limit) + ".";
+                + payableFrom(period, limit) + ".";
     }
 
     private static String partPaid(InsurancePolicy policy, PolicyWorkflow.Period period) {

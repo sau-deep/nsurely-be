@@ -26,6 +26,10 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.MockedStatic;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -61,6 +65,9 @@ class PremiumCollectionApiTest {
 
     @Autowired
     private PaymentSweep sweep;
+
+    @Autowired
+    private PremiumCollectionService collection;
 
     @Autowired
     private jakarta.persistence.EntityManager em;
@@ -227,7 +234,8 @@ class PremiumCollectionApiTest {
         payNext(policy); // first premium, cover from today
         payNext(policy); // next month: within the 1-month limit
         JsonNode beyond = quote(policy, "admin");
-        assertThat(beyond.get("periodStart").asText()).isEqualTo(BusinessTime.today().plusMonths(2).toString());
+        // Two single-month steps, as periods run: from 31 January that is 28 March, not 31 March.
+        assertThat(beyond.get("periodStart").asText()).isEqualTo(BusinessTime.today().plusMonths(1).plusMonths(1).toString());
         assertThat(beyond.get("advanceLimitMonths").asInt()).isEqualTo(1);
         assertThat(beyond.get("needsException").asBoolean()).isTrue();
         mockMvc.perform(staff(policy, "admin", confirmation(beyond, "Bank EFT", "EFT-ADV-" + suffix()), Payments.key()))
@@ -302,6 +310,88 @@ class PremiumCollectionApiTest {
         }
     }
 
+    // ── the quoted payable-from date is the first day the payment is accepted ───────────────────────
+
+    /** Every start date over 13 months, so each month end (and 28 Feb) is a start and a payable-from date. */
+    @Test
+    void thePremiumIsPayableFromTheQuotedDateAndNotTheDayBefore() throws Exception {
+        String policy = staffPolicy("Neo Sweep", "+267 71 700 021");
+        onDate(FIRST_PAID, () -> payNext(policy));
+        List<String> wrong = new ArrayList<>();
+        try {
+            for (int limit : new int[] {0, 1, 3}) {
+                jdbc.update("update prod_servicing_rule set max_advance_months = ? where product = 'Term Life'", limit);
+                for (LocalDate start = LocalDate.of(2026, 12, 1); start.isBefore(LocalDate.of(2028, 1, 1));
+                        start = start.plusDays(1)) {
+                    nextPremiumDue(policy, start);
+                    LocalDate from = collection.quote(policy, PremiumCollectionService.PORTAL).payableFrom();
+                    assertThat(from).isEqualTo(start.minusMonths(limit));
+                    boolean[] onTheDay = payableOn(from, policy);
+                    boolean[] dayBefore = payableOn(from.minusDays(1), policy);
+                    if (!onTheDay[0] || !onTheDay[1] || dayBefore[0] || dayBefore[1]) {
+                        wrong.add("limit " + limit + ", start " + start + ", payable from " + from);
+                    }
+                }
+            }
+        } finally {
+            jdbc.update("update prod_servicing_rule set max_advance_months = null where product = 'Term Life'");
+        }
+        assertThat(wrong).isEmpty();
+    }
+
+    /** Every request the limit gates, at a one-month limit: refused the day before the quoted date, accepted on it. */
+    @ParameterizedTest
+    @ValueSource(strings = {"2026-12-31", "2027-03-29", "2027-03-30", "2027-03-31", "2027-05-31", "2027-06-15",
+            "2027-07-31", "2027-10-31"})
+    void everyPaymentRouteOpensOnTheQuotedDate(LocalDate start) throws Exception {
+        String byStaff = staffPolicy("Neo Route", "+267 71 700 022");
+        onDate(FIRST_PAID, () -> payNext(byStaff));
+        String username = "ns32" + suffix().toLowerCase();
+        String byPortal = portalPolicy("Neo Portal", username);
+        onDate(FIRST_PAID, () -> mockMvc.perform(portal(byPortal, username,
+                portalConfirmation(portalQuote(byPortal, username), "Orange Money"), Payments.key()))
+                .andExpect(status().isOk()));
+        nextPremiumDue(byStaff, start);
+        nextPremiumDue(byPortal, start);
+        LocalDate from = start.minusMonths(1);
+        String exceptions = "/portfolio/policies/" + byStaff + "/payment-exceptions";
+        String reason = "{\"reason\":\"Customer travelling abroad for three months\"}";
+
+        onDate(from.minusDays(1), () -> {
+            JsonNode quote = portalQuote(byPortal, username);
+            assertThat(quote.get("payable").asBoolean()).isFalse();
+            assertThat(quote.get("payableFrom").asText()).isEqualTo(from.toString());
+            assertThat(quote.get("blockedReason").asText()).contains("can be paid from " + from + ".");
+            mockMvc.perform(portal(byPortal, username, portalConfirmation(quote, "Orange Money"), Payments.key()))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.message").value(Matchers.containsString("can be paid from " + from + ".")));
+            mockMvc.perform(json(post("/checkout/" + byPortal + "/pay"), username, "{\"method\":\"Card\"}"))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.message").value(Matchers.containsString("can be paid from " + from + ".")));
+            mockMvc.perform(staff(byStaff, "admin", confirmation(quote(byStaff, "admin"), "Bank EFT",
+                            "EFT-" + suffix()), Payments.key()))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.message").value(Matchers.containsString("advance exception")));
+            mockMvc.perform(json(post(exceptions), "admin", reason)).andExpect(status().isOk());
+        });
+        assertOneCollection(byPortal, 1);
+        assertOneCollection(byStaff, 1);
+
+        onDate(from, () -> {
+            mockMvc.perform(json(post(exceptions), "admin", reason))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.message").value(Matchers.containsString("within the advance limit")));
+            // The card checkout's own check; starting one would leave an attempt open at the provider.
+            collection.assertPortalCheckout(byPortal, JSON.createObjectNode());
+            mockMvc.perform(portal(byPortal, username, portalConfirmation(portalQuote(byPortal, username),
+                    "Orange Money"), Payments.key())).andExpect(status().isOk());
+            mockMvc.perform(staff(byStaff, "admin", confirmation(quote(byStaff, "admin"), "Bank EFT",
+                    "EFT-" + suffix()), Payments.key())).andExpect(status().isOk());
+        });
+        assertOneCollection(byPortal, 2);
+        assertOneCollection(byStaff, 2);
+    }
+
     // ── NS-20: mandate ─────────────────────────────────────────────────────────────────────────────
 
     @Test
@@ -358,7 +448,11 @@ class PremiumCollectionApiTest {
         JsonNode capped = portalQuote(policy, username);
         assertThat(capped.get("payable").asBoolean()).isFalse();
         assertThat(capped.get("blockedReason").asText()).contains("at most 1 month");
-        assertThat(capped.get("payableFrom").asText()).isEqualTo(BusinessTime.today().plusMonths(1).toString());
+        // Each period starts a month after the one before, so a month-end day can move earlier (30 Dec, 30 Jan, 28 Feb),
+        // and the premium is payable a month before its own period starts (28 Jan), not a month from today.
+        LocalDate thirdStart = BusinessTime.today().plusMonths(1).plusMonths(1);
+        assertThat(capped.get("periodStart").asText()).isEqualTo(thirdStart.toString());
+        assertThat(capped.get("payableFrom").asText()).isEqualTo(thirdStart.minusMonths(1).toString());
         mockMvc.perform(portal(policy, username, portalConfirmation(capped, "Orange Money"), Payments.key()))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.message").value(Matchers.containsString("at most 1 month")));
@@ -470,6 +564,37 @@ class PremiumCollectionApiTest {
     }
 
     // ── helpers ────────────────────────────────────────────────────────────────────────────────────
+
+    /** When the date tests pay the first premium: before every period they try, whatever the real date is. */
+    private static final LocalDate FIRST_PAID = LocalDate.of(2026, 6, 1);
+
+    private interface Step {
+        void run() throws Exception;
+    }
+
+    /** Runs a step with the business date fixed. Only this thread sees it; MockMvc handles requests on this thread. */
+    private static void onDate(LocalDate today, Step step) throws Exception {
+        try (MockedStatic<BusinessTime> time = Mockito.mockStatic(BusinessTime.class, Mockito.CALLS_REAL_METHODS)) {
+            time.when(BusinessTime::today).thenReturn(today);
+            step.run();
+        }
+    }
+
+    /** Whether the portal quote is payable, and whether the staff quote needs no exception, on a business date. */
+    private boolean[] payableOn(LocalDate today, String policy) throws Exception {
+        boolean[] payable = new boolean[2];
+        onDate(today, () -> {
+            payable[0] = collection.quote(policy, PremiumCollectionService.PORTAL).payable();
+            payable[1] = !collection.quote(policy, PremiumCollectionService.STAFF).needsException();
+        });
+        return payable;
+    }
+
+    /** Moves an active policy's next premium to the period starting on this date. */
+    private void nextPremiumDue(String policy, LocalDate start) {
+        tx.executeWithoutResult(s -> em.createQuery("update InsurancePolicy p set p.nextPremiumDue = :d"
+                + " where p.ref = :ref").setParameter("d", start).setParameter("ref", policy).executeUpdate());
+    }
 
     /** Sets a transaction's times through JPA, so they are stored in the same (UTC) basis the application uses. */
     private void atTimes(long id, String assignments, LocalDateTime a, LocalDateTime b) {
